@@ -526,7 +526,11 @@ function notifyAuthChange(){
   authListeners.forEach(fn=>{ try{ fn(); }catch(e){ console.error(e); } });
 }
 
-const authArea      = document.getElementById('authArea');
+const authArea      = document.getElementById('authArea');      // caixa do botão de conta
+const contaBtn      = document.getElementById('contaBtn');
+const contaMenu     = document.getElementById('contaMenu');
+const contaInicial  = contaBtn ? contaBtn.querySelector('.conta-inicial') : null;
+const contaIcone    = contaBtn ? contaBtn.querySelector('.conta-ic') : null;
 const loginModal    = document.getElementById('loginModal');
 const registerModal = document.getElementById('registerModal');
 const loginForm     = document.getElementById('loginForm');
@@ -545,18 +549,47 @@ function validarSenhaLocal(p){
   return null;
 }
 
+/* ----- botão de conta + menu (visitante x logada) ----- */
 function renderAuthArea(){
-  if(!authArea) return;
+  if(!contaBtn || !contaMenu) return;
   if(currentUser){
     const nome = escapeHtml(currentUser.username);
-    authArea.innerHTML = `
-      <span class="user-chip" title="Conectado como @${nome}"><i class="fa-solid fa-circle-user"></i>@${nome}</span>
-      <button type="button" class="auth-btn ghost" data-auth="logout">Sair</button>`;
+    contaBtn.classList.add('logada');
+    contaBtn.setAttribute('aria-label', 'Conta de @' + currentUser.username);
+    contaBtn.title = '@' + currentUser.username;
+    contaInicial.textContent = currentUser.username.charAt(0);
+    contaInicial.hidden = false;
+    contaIcone.style.display = 'none';
+    contaMenu.innerHTML = `
+      <div class="conta-titulo">@${nome}</div>
+      <button type="button" class="conta-acao" role="menuitem" data-auth="votos">Meus votos</button>
+      <button type="button" class="conta-acao" role="menuitem" data-auth="cartao">Gerar cartão dos votos</button>
+      <div class="conta-sair"><button type="button" class="conta-acao" role="menuitem" data-auth="logout">Sair</button></div>`;
   } else {
-    authArea.innerHTML = `
-      <button type="button" class="auth-btn ghost" data-auth="login">Fazer Login</button>
-      <button type="button" class="auth-btn" data-auth="register">Criar Conta</button>`;
+    contaBtn.classList.remove('logada');
+    contaBtn.setAttribute('aria-label', 'Conta');
+    contaBtn.title = 'Conta';
+    contaInicial.textContent = '';
+    contaInicial.hidden = true;
+    contaIcone.style.display = '';
+    contaMenu.innerHTML = `
+      <p class="conta-sub">Entre para salvar seus votos em qualquer aparelho e para comentar.</p>
+      <button type="button" class="conta-cta contorno" role="menuitem" data-auth="login">Fazer login</button>
+      <button type="button" class="conta-cta cheio" role="menuitem" data-auth="register">Criar conta</button>`;
   }
+  fecharMenuConta(false);
+}
+function abrirMenuConta(){
+  contaMenu.hidden = false;
+  contaBtn.setAttribute('aria-expanded', 'true');
+  const primeiro = contaMenu.querySelector('button');
+  if(primeiro) primeiro.focus();
+}
+function fecharMenuConta(devolverFoco){
+  if(!contaMenu || contaMenu.hidden) return;
+  contaMenu.hidden = true;
+  contaBtn.setAttribute('aria-expanded', 'false');
+  if(devolverFoco) contaBtn.focus();
 }
 
 function setUser(user){
@@ -573,6 +606,7 @@ async function initAuth(){
   setUser(r.ok && r.data.user ? r.data.user : null);
 }
 const authReady = initAuth();
+renderAuthArea();   // já mostra o menu de visitante enquanto o servidor responde
 
 /* ----- modais ----- */
 function mostrarErroForm(form, msg){
@@ -606,19 +640,55 @@ function openModal(modal){
   if(primeiro) setTimeout(()=>primeiro.focus(), 30);
 }
 
-if(authArea){
-  authArea.addEventListener('click', async e=>{
+/* ----- interações do menu da conta ----- */
+if(contaBtn && contaMenu){
+  contaBtn.addEventListener('click', e=>{
+    e.stopPropagation();
+    if(contaMenu.hidden) abrirMenuConta(); else fecharMenuConta(true);
+  });
+
+  contaMenu.addEventListener('click', async e=>{
     const btn = e.target.closest('[data-auth]');
     if(!btn) return;
     const acao = btn.dataset.auth;
+    fecharMenuConta(true);
     if(acao === 'login') openModal(loginModal);
     else if(acao === 'register') openModal(registerModal);
+    else if(acao === 'votos'){
+      goToTab('votacao');
+      setTimeout(()=>{
+        const hist = document.getElementById('voteHistory');
+        if(hist) hist.scrollIntoView({behavior:'smooth', block:'start'});
+      }, 450);
+    }
+    else if(acao === 'cartao'){
+      if(Object.keys(votosAtuais).length) abrirCartao();
+      else goToTab('votacao');                 // ainda não votou: leva para a votação
+    }
     else if(acao === 'logout'){
-      btn.disabled = true;
       await authRequest('POST', '/auth/logout');
       setUser(null);
       notifyAuthChange();
     }
+  });
+
+  /* setas do teclado dentro do menu */
+  contaMenu.addEventListener('keydown', e=>{
+    if(e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const itens = [...contaMenu.querySelectorAll('button')];
+    if(!itens.length) return;
+    e.preventDefault();
+    const i = itens.indexOf(document.activeElement);
+    const prox = e.key === 'ArrowDown' ? (i + 1) % itens.length : (i - 1 + itens.length) % itens.length;
+    itens[prox].focus();
+  });
+
+  /* clicar fora ou apertar Esc fecha o menu */
+  document.addEventListener('click', e=>{
+    if(authArea && !authArea.contains(e.target)) fecharMenuConta(false);
+  });
+  document.addEventListener('keydown', e=>{
+    if(e.key === 'Escape' && !contaMenu.hidden) fecharMenuConta(true);
   });
 }
 
@@ -1314,7 +1384,10 @@ function escapeHtml(str){
   return div.innerHTML;
 }
 
-/* ===================== COMENTÁRIOS & INDICAÇÕES (favoritos) ===================== */
+/* ===================== COMENTÁRIOS & INDICAÇÕES (favoritos) =====================
+   Só quem tem conta comenta. Quem não está logado vê um aviso com os botões
+   "Fazer login" e "Criar conta" no lugar do formulário.
+   Quem está logado escolhe aparecer com o @usuário ou com um apelido. */
 const FAVORITOS = {
   musica:  {botao:'Sua música favorita',  placeholder:'Qual é a sua música favorita?'},
   artista: {botao:'Seu artista favorito', placeholder:'Quem é o seu artista favorito?'},
@@ -1323,25 +1396,33 @@ const FAVORITOS = {
 const favButtons  = document.getElementById('favButtons');
 const favSections = document.getElementById('favSections');
 
-/* ----- como a pessoa aparece nos comentários: @usuário, Anônimo ou apelido ----- */
+/* ----- como a pessoa aparece nos comentários: @usuário ou apelido ----- */
 const nameControls = [];
+let authPronto = false;   // vira true quando o servidor já disse se há alguém logado
 
 function opcoesDeNome(){
-  const op = [];
-  if(currentUser) op.push({v:'user', t:'@' + currentUser.username});
-  op.push({v:'anon', t:'Anônimo'}, {v:'nick', t:'Usar um apelido'});
-  return op;
+  if(!currentUser) return [];
+  return [
+    {v:'user', t:'@' + currentUser.username},
+    {v:'nick', t:'Usar um apelido'},
+  ];
 }
 function refreshNameModes(){
   const prefs = (currentUser && currentUser.preferences) || {};
   const opcoes = opcoesDeNome();
-  const padrao = currentUser
-    ? (opcoes.some(o=>o.v === prefs.comment_mode) ? prefs.comment_mode : 'user')
-    : 'anon';
-  nameControls.forEach(({modeEl, nickEl})=>{
+  const padrao = opcoes.some(o=>o.v === prefs.comment_mode) ? prefs.comment_mode : 'user';
+  nameControls.forEach(({modeEl, nickEl, formEl, gateEl})=>{
+    if(!authPronto){            // ainda não sabemos se há alguém logado: não mostra nada (evita piscar)
+      formEl.hidden = true;
+      gateEl.hidden = true;
+      return;
+    }
+    formEl.hidden = !currentUser;
+    gateEl.hidden = !!currentUser;
+    if(!currentUser) return;
     modeEl.innerHTML = opcoes.map(o=>`<option value="${o.v}">${escapeHtml(o.t)}</option>`).join('');
     modeEl.value = padrao;
-    if(currentUser && prefs.comment_nick && !nickEl.value) nickEl.value = prefs.comment_nick;
+    if(prefs.comment_nick && !nickEl.value) nickEl.value = prefs.comment_nick;
     nickEl.hidden = modeEl.value !== 'nick';
   });
 }
@@ -1357,21 +1438,21 @@ function salvarPrefsComentario(campos){
   authRequest('PUT', '/me/preferences', campos);
 }
 function nomeEscolhido(modeEl, nickEl){
-  if(modeEl.value === 'user' && currentUser) return {nome: '@' + currentUser.username};
+  if(!currentUser) return {erro:'Entre na sua conta para comentar.'};
   if(modeEl.value === 'nick'){
     const nick = nickEl.value.trim().replace(/\s+/g, ' ');
     if(nick.length < 2) return {erro:'Escolha um apelido com pelo menos 2 caracteres.'};
     if(nick.startsWith('@')) return {erro:'O apelido não pode começar com @ (formato reservado para usuários).'};
     return {nome: nick};
   }
-  return {nome: 'Anônimo'};
+  return {nome: '@' + currentUser.username};
 }
 function mostrarMsgComentario(el, msg){
   el.textContent = msg || '';
   el.hidden = !msg;
 }
 onAuthChange(refreshNameModes);
-authReady.then(refreshNameModes);
+authReady.then(()=>{ authPronto = true; refreshNameModes(); });
 
 async function loadFavoritos(tipo, listEl){
   const itens = await apiGet('/favoritos/' + tipo);
@@ -1405,7 +1486,14 @@ if(favButtons && favSections){
     sec.className = 'fav-section';
     sec.hidden = true;
     sec.innerHTML = `
-      <form class="comment-form">
+      <div class="comment-gate" hidden>
+        <p>Entre na sua conta para comentar. Você pode aparecer com o seu @usuário ou com um apelido.</p>
+        <div class="gate-actions">
+          <button type="button" class="conta-cta contorno" data-gate="login">Fazer login</button>
+          <button type="button" class="conta-cta cheio" data-gate="register">Criar conta</button>
+        </div>
+      </div>
+      <form class="comment-form" hidden>
         <textarea placeholder="${cfg.placeholder}" required></textarea>
         <div class="comment-form-row">
           <select class="name-mode" aria-label="Como você quer aparecer no comentário"></select>
@@ -1418,15 +1506,21 @@ if(favButtons && favSections){
     favSections.appendChild(sec);
 
     const form   = sec.querySelector('form');
+    const gate   = sec.querySelector('.comment-gate');
     const textEl = sec.querySelector('textarea');
     const modeEl = sec.querySelector('.name-mode');
     const nickEl = sec.querySelector('.nick-input');
     const msgEl  = sec.querySelector('.comment-msg');
-    nameControls.push({modeEl, nickEl});
+    nameControls.push({modeEl, nickEl, formEl: form, gateEl: gate});
     refreshNameModes();
     modeEl.addEventListener('change', ()=>{
       aplicarModoEmTodos(modeEl.value);
       salvarPrefsComentario({comment_mode: modeEl.value});
+    });
+    gate.addEventListener('click', e=>{
+      const b = e.target.closest('[data-gate]');
+      if(!b) return;
+      openModal(b.dataset.gate === 'register' ? registerModal : loginModal);
     });
     const listEl = sec.querySelector('.comment-list');
     loadFavoritos(tipo, listEl);
@@ -1442,6 +1536,7 @@ if(favButtons && favSections){
 
     form.addEventListener('submit', async e=>{
       e.preventDefault();
+      if(!currentUser){ openModal(loginModal); return; }
       const texto = textEl.value.trim();
       if(!texto) return;
       const escolha = nomeEscolhido(modeEl, nickEl);
@@ -1450,14 +1545,19 @@ if(favButtons && favSections){
       const nome = escolha.nome;
       const enviar = form.querySelector('button[type="submit"]');
       enviar.disabled = true;
-      const result = await apiPost('/favoritos/' + tipo, {nome, texto});
+      const r = await authRequest('POST', '/favoritos/' + tipo, {nome, texto});
       enviar.disabled = false;
-      if(result && result.success){
+      if(r.ok && r.data.success){
         textEl.value = '';
         if(modeEl.value === 'nick') salvarPrefsComentario({comment_nick: nickEl.value.trim()});
         loadFavoritos(tipo, listEl);
+      } else if(r.status === 401){
+        /* a sessão expirou: volta para o aviso e abre o login */
+        setUser(null);
+        notifyAuthChange();
+        openModal(loginModal);
       } else {
-        mostrarMsgComentario(msgEl, 'Não foi possível enviar seu comentário agora. Tente novamente em instantes.');
+        mostrarMsgComentario(msgEl, r.data.error || 'Não foi possível enviar seu comentário agora. Tente novamente em instantes.');
       }
     });
   });

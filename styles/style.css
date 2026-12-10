@@ -651,4 +651,172 @@
   html[data-theme="dark"] .comment-msg{color:#ff8a80;}
   html[data-theme="dark"] .modal-switch button{color:#f3f1ea;}
   html[data-theme="dark"] .name-mode{background:#0b0f1c;border-color:#232c47;color:#f3f1ea;}
-  html[data-theme="dark"] .album-card .album-listen{color:#f3f1ea;}
+  html[data-theme="dark"] .album-card .album-listen{color:#f3f1ea;} 
+  /* ===================== MENU DA CONTA + AVISO DE COMENTÁRIOS =====================
+   Arquivo novo: salve em styles/conta.css (ao lado do style.css).
+   Funciona no tema escuro e no claro. Para mudar as cores, edite só as variáveis abaixo. */
+
+.conta,
+.comment-gate {
+  --cm-bg: #141b30;
+  --cm-text: #f6f3ec;
+  --cm-muted: #9ea2ba;
+  --cm-border: #2a3350;
+  --cm-hover: rgba(246, 243, 236, .08);
+  --cm-btn-bg: #f6f3ec;
+  --cm-btn-text: #0b0f1c;
+}
+[data-theme="light"] .conta,
+[data-theme="light"] .comment-gate {
+  --cm-bg: #ffffff;
+  --cm-text: #0b0f1c;
+  --cm-muted: #5c627a;
+  --cm-border: #d9d6cc;
+  --cm-hover: rgba(11, 15, 28, .06);
+  --cm-btn-bg: #0b0f1c;
+  --cm-btn-text: #f6f3ec;
+}
+
+/* ----- botão redondo do cabeçalho ----- */
+.conta {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.conta-btn.logada {
+  background: var(--cm-btn-bg);
+  color: var(--cm-btn-text);
+  border-color: transparent;
+}
+.conta-inicial {
+  font: 700 15px/1 Inter, sans-serif;
+  text-transform: uppercase;
+}
+.conta-inicial[hidden] {
+  display: none;
+}
+
+/* ----- menu que abre embaixo do botão ----- */
+.conta-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 230px;
+  max-width: calc(100vw - 24px);
+  background: var(--cm-bg);
+  color: var(--cm-text);
+  border: 1px solid var(--cm-border);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .35);
+  z-index: 200;
+  transform-origin: top right;
+  animation: contaEntra .16s ease;
+}
+.conta-menu[hidden] {
+  display: none;
+}
+@keyframes contaEntra {
+  from { opacity: 0; transform: translateY(-6px) scale(.97); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conta-menu { animation: none; }
+}
+.conta-titulo {
+  font: 600 14px/1.3 Inter, sans-serif;
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid var(--cm-border);
+  margin-bottom: 6px;
+  word-break: break-all;
+}
+.conta-sub {
+  font: 400 13px/1.45 Inter, sans-serif;
+  color: var(--cm-muted);
+  margin: 0;
+  padding: 2px 4px 4px;
+}
+.conta-acao {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: 500 14px Inter, sans-serif;
+  padding: 9px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.conta-acao:hover,
+.conta-acao:focus-visible {
+  background: var(--cm-hover);
+  outline: none;
+}
+.conta-sair {
+  border-top: 1px solid var(--cm-border);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+/* botões "Fazer login" e "Criar conta" (menu e aviso dos comentários) */
+.conta-cta {
+  display: block;
+  width: 100%;
+  text-align: center;
+  border-radius: 99px;
+  padding: 10px 12px;
+  font: 600 14px Inter, sans-serif;
+  cursor: pointer;
+  margin-top: 8px;
+}
+.conta-cta.cheio {
+  background: var(--cm-btn-bg);
+  color: var(--cm-btn-text);
+  border: 1.5px solid var(--cm-btn-bg);
+}
+.conta-cta.contorno {
+  background: transparent;
+  color: var(--cm-text);
+  border: 1.5px solid var(--cm-text);
+}
+.conta-cta:focus-visible {
+  outline: 2px solid var(--cm-text);
+  outline-offset: 2px;
+}
+
+/* ----- aviso no lugar do formulário de comentários (quem não está logado) ----- */
+.comment-gate {
+  border: 1px dashed var(--cm-border);
+  border-radius: 14px;
+  padding: 20px 18px;
+  text-align: center;
+  margin-bottom: 18px;
+}
+.comment-gate[hidden] {
+  display: none;
+}
+.comment-gate p {
+  margin: 0 0 12px;
+  font: 400 14px/1.5 Inter, sans-serif;
+  color: var(--cm-muted);
+}
+.gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.gate-actions .conta-cta {
+  display: inline-block;
+  width: auto;
+  margin-top: 0;
+  padding: 9px 20px;
+}
+
+/* ----- menu das abas sem corte no celular ----- */
+@media (max-width: 640px) {
+  .main-nav .so-extra {
+    display: none;
+  }
+}

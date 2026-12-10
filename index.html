@@ -29,6 +29,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="styles/style.css">
+<link rel="stylesheet" href="styles/conta.css">
 </head>
 <body>
 
@@ -46,11 +47,18 @@
     </a>
     <nav class="main-nav" id="mainNav" aria-label="Seções do site">
       <button data-target="timeline">Linha do Tempo</button>
-      <button data-target="descoberta">Descoberta Musical</button>
-      <button data-target="votacao">Votação &amp; Comunidade</button>
+      <button data-target="descoberta">Descoberta<span class="so-extra"> Musical</span></button>
+      <button data-target="votacao">Votação<span class="so-extra"> &amp; Comunidade</span></button>
     </nav>
     <div class="header-actions">
-      <div class="auth-area" id="authArea"></div>
+      <!-- Conta: um botão redondo que abre um menu (o conteúdo é montado pelo script.js) -->
+      <div class="conta" id="authArea">
+        <button type="button" class="icon-btn conta-btn" id="contaBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="contaMenu" aria-label="Conta" title="Conta">
+          <svg class="conta-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>
+          <span class="conta-inicial" hidden></span>
+        </button>
+        <div class="conta-menu" id="contaMenu" role="menu" aria-label="Menu da conta" hidden></div>
+      </div>
       <button class="icon-btn" id="themeToggleBtn" title="Alternar tema" aria-label="Alternar modo claro/escuro">
         <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7"/></svg>
         <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:none;"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/></svg>
@@ -302,7 +310,7 @@
         <div>
           <span class="eyebrow">VOTAÇÃO &amp; COMUNIDADE</span>
           <h2>Vote e participe</h2>
-          <p class="section-sub">Escolha o artista e a música da semana e deixe sua indicação nos comentários. Com uma conta, seus votos ficam salvos em qualquer aparelho.</p>
+          <p class="section-sub">Escolha o artista e a música da semana e comente com a sua conta. Com uma conta, seus votos ficam salvos em qualquer aparelho.</p>
         </div>
       </div>
 

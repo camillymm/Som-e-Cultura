@@ -91,7 +91,9 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,20}$")
 SENHA_MIN, SENHA_MAX = 6, 128
 APELIDO_MIN, APELIDO_MAX = 2, 24
 TEMAS = {"light", "dark"}
-MODOS_COMENTARIO = {"user", "anon", "nick"}
+# Como a pessoa aparece nos comentários: com o @usuário ou com um apelido.
+# (O modo "anon" foi removido: para comentar agora é preciso ter conta.)
+MODOS_COMENTARIO = {"user", "nick"}
 
 
 def get_conn():
@@ -208,7 +210,7 @@ def init_db():
         )
     ''')
     # Comentários e favoritos passam a guardar de qual conta vieram (fica vazio
-    # para visitantes). O nome exibido continua sendo o que a pessoa escolheu.
+    # nos comentários antigos, de quando visitantes podiam comentar).
     garantir_coluna_usuario(cursor, 'comentarios')
     garantir_coluna_usuario(cursor, 'favoritos')
 
@@ -518,22 +520,26 @@ def get_comentarios():
 
 @app.route('/api/comentarios', methods=['POST'])
 def add_comentario():
+    # Só quem tem conta pode comentar
+    usuario = usuario_atual()
+    if not usuario:
+        return jsonify({"error": "Entre na sua conta para comentar."}), 401
+
     data = request.get_json(silent=True) or {}
-    nome = data.get('nome')
-    texto = data.get('texto')
+    nome = (data.get('nome') or '').strip()[:40] or '@' + usuario[1]
+    texto = (data.get('texto') or '').strip()
 
     if not texto:
         return jsonify({"error": "O texto é obrigatório"}), 400
 
-    usuario = usuario_atual()
-    if nome and not nome_exibido_valido(str(nome).strip(), usuario):
+    if not nome_exibido_valido(nome, usuario):
         return jsonify({"error": "O formato @nome é reservado ao usuário logado."}), 400
 
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
         q("INSERT INTO comentarios (nome, texto, usuario_id) VALUES (?, ?, ?)"),
-        (nome, texto, usuario[0] if usuario else None),
+        (nome, texto, usuario[0]),
     )
     conn.commit()
     conn.close()
@@ -585,16 +591,20 @@ def add_favorito(tipo):
     if tipo not in TIPOS_FAVORITOS:
         return jsonify({"error": "Tipo inválido"}), 400
 
+    # Só quem tem conta pode comentar
+    usuario = usuario_atual()
+    if not usuario:
+        return jsonify({"error": "Entre na sua conta para comentar."}), 401
+
     data = request.get_json(silent=True) or {}
-    nome = (data.get('nome') or '').strip()[:40] or 'Anônimo'
+    # Na tela a pessoa escolhe entre @usuario e um apelido. Se vier vazio, usa o @usuario.
+    nome = (data.get('nome') or '').strip()[:40] or '@' + usuario[1]
     texto = (data.get('texto') or '').strip()[:300]
 
     if not texto:
         return jsonify({"error": "O texto é obrigatório"}), 400
 
-    # Quem está logado pode comentar como @usuario, como Anônimo ou com um apelido.
     # Só não pode usar o @ de outra pessoa.
-    usuario = usuario_atual()
     if not nome_exibido_valido(nome, usuario):
         return jsonify({"error": "O formato @nome é reservado ao usuário logado."}), 400
 
@@ -602,7 +612,7 @@ def add_favorito(tipo):
     cursor = conn.cursor()
     cursor.execute(
         q("INSERT INTO favoritos (tipo, nome, texto, usuario_id) VALUES (?, ?, ?, ?)"),
-        (tipo, nome, texto, usuario[0] if usuario else None),
+        (tipo, nome, texto, usuario[0]),
     )
     conn.commit()
     conn.close()
