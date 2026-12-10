@@ -74,14 +74,10 @@ if USE_POSTGRES:
 else:
     ERROS_INTEGRIDADE = (sqlite3.IntegrityError,)
 
-# Senha de moderação (apagar comentários e zerar a votação). Vem de uma variável
-# de ambiente configurada no Render (Environment > ADMIN_TOKEN). NUNCA escreva a
+# Senha de moderação (zerar a votação da semana). Vem de uma variável de
+# ambiente configurada no Render (Environment > ADMIN_TOKEN). NUNCA escreva a
 # senha aqui no código: o repositório do GitHub pode ser público.
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
-
-# Tipos aceitos nas respostas de favoritos (seções dentro de "Comentários &
-# Indicações"). Têm que bater com as chaves de FAVORITOS no script.js.
-TIPOS_FAVORITOS = {"musica", "artista", "album"}
 
 # Categorias de voto (batem com VOTE_CONFIGS no script.js)
 TIPOS_VOTO = {"artista", "musica"}
@@ -89,9 +85,7 @@ TIPOS_VOTO = {"artista", "musica"}
 # Regras da conta
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,20}$")
 SENHA_MIN, SENHA_MAX = 6, 128
-APELIDO_MIN, APELIDO_MAX = 2, 24
 TEMAS = {"light", "dark"}
-MODOS_COMENTARIO = {"user", "nick"}
 
 
 def get_conn():
@@ -133,29 +127,10 @@ def arquivo_publico(nome):
     return send_from_directory(SITE_DIR, nome)
 
 
-def garantir_coluna_usuario(cursor, tabela):
-    """Adiciona a coluna usuario_id em uma tabela que já existia (sem apagar nada)."""
-    if USE_POSTGRES:
-        cursor.execute(f"ALTER TABLE {tabela} ADD COLUMN IF NOT EXISTS usuario_id INTEGER")
-    else:
-        cursor.execute(f"PRAGMA table_info({tabela})")
-        if 'usuario_id' not in [coluna[1] for coluna in cursor.fetchall()]:
-            cursor.execute(f"ALTER TABLE {tabela} ADD COLUMN usuario_id INTEGER")
-
-
 def init_db():
     conn = get_conn()
     cursor = conn.cursor()
     pk = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
-    # Tabela de Comentários
-    cursor.execute(f'''
-        CREATE TABLE IF NOT EXISTS comentarios (
-            id {pk},
-            nome TEXT,
-            texto TEXT,
-            data TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
     # Tabela de Votos ('artista' ou 'musica')
     cursor.execute(f'''
         CREATE TABLE IF NOT EXISTS votos (
@@ -163,16 +138,6 @@ def init_db():
             tipo TEXT,
             item_nome TEXT UNIQUE,
             total INTEGER DEFAULT 0
-        )
-    ''')
-    # Tabela de Favoritos ('musica', 'artista' ou 'album')
-    cursor.execute(f'''
-        CREATE TABLE IF NOT EXISTS favoritos (
-            id {pk},
-            tipo TEXT NOT NULL,
-            nome TEXT,
-            texto TEXT NOT NULL,
-            data TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
 
@@ -188,13 +153,13 @@ def init_db():
             criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
-    # Preferências da conta (tema do site e como a pessoa prefere comentar)
+    # Preferências da conta (tema do site).
+    # Bancos antigos ainda têm as colunas comment_mode e comment_nick: não
+    # atrapalham em nada e podem ficar lá.
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS preferencias (
             usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
-            theme TEXT,
-            comment_mode TEXT,
-            comment_nick TEXT
+            theme TEXT
         )
     ''')
     # Voto de cada conta por categoria (1 por categoria)
@@ -207,10 +172,10 @@ def init_db():
             PRIMARY KEY (usuario_id, tipo)
         )
     ''')
-    # Comentários e favoritos passam a guardar de qual conta vieram (fica vazio
-    # nos comentários antigos, de quando visitantes podiam comentar).
-    garantir_coluna_usuario(cursor, 'comentarios')
-    garantir_coluna_usuario(cursor, 'favoritos')
+
+    # Observação: as tabelas "comentarios" e "favoritos" de versões antigas do
+    # site NÃO são mais criadas nem usadas. Se existirem no seu banco, ficam
+    # guardadas lá, intactas.
 
     conn.commit()
     conn.close()
@@ -240,14 +205,6 @@ def validar_senha(senha):
     return None
 
 
-def validar_apelido(apelido):
-    if len(apelido) < APELIDO_MIN or len(apelido) > APELIDO_MAX:
-        return f"O apelido precisa ter de {APELIDO_MIN} a {APELIDO_MAX} caracteres."
-    if apelido.startswith("@"):
-        return "O apelido não pode começar com @ (formato reservado para usuários)."
-    return None
-
-
 def iniciar_sessao(usuario_id):
     session.clear()
     session["uid"] = usuario_id
@@ -272,10 +229,10 @@ def montar_usuario(usuario_id, username):
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        q("SELECT theme, comment_mode, comment_nick FROM preferencias WHERE usuario_id = ?"),
+        q("SELECT theme FROM preferencias WHERE usuario_id = ?"),
         (usuario_id,),
     )
-    prefs = cursor.fetchone() or (None, None, None)
+    prefs = cursor.fetchone() or (None,)
     cursor.execute(
         q("SELECT tipo, item_nome FROM votos_usuario WHERE usuario_id = ?"),
         (usuario_id,),
@@ -284,7 +241,7 @@ def montar_usuario(usuario_id, username):
     conn.close()
     return {
         "username": username,
-        "preferences": {"theme": prefs[0], "comment_mode": prefs[1], "comment_nick": prefs[2]},
+        "preferences": {"theme": prefs[0]},
         "votos": {tipo: item for tipo, item in votos},
     }
 
@@ -305,13 +262,6 @@ def registrar_falha(chave):
     if len(_falhas) > 5000:  # evita crescer sem limite
         _falhas.clear()
     _falhas.setdefault(chave, []).append(time.time())
-
-
-def nome_exibido_valido(nome, usuario):
-    """O formato @nome é reservado: só vale se for o usuário que está logado."""
-    if nome.startswith("@") and not (usuario and nome[1:].lower() == usuario[2]):
-        return False
-    return True
 
 
 @app.route('/api/auth/register', methods=['POST'])
@@ -417,36 +367,15 @@ def salvar_preferencias():
         return jsonify({"error": "Faça login para continuar."}), 401
 
     data = request.get_json(silent=True) or {}
-    campos = {}
+    tema = data.get('theme')
+    if tema not in TEMAS:
+        return jsonify({"error": "Tema inválido."}), 400
 
-    if 'theme' in data:
-        if data['theme'] not in TEMAS:
-            return jsonify({"error": "Tema inválido."}), 400
-        campos['theme'] = data['theme']
-
-    if 'comment_mode' in data:
-        if data['comment_mode'] not in MODOS_COMENTARIO:
-            return jsonify({"error": "Modo de comentário inválido."}), 400
-        campos['comment_mode'] = data['comment_mode']
-
-    if 'comment_nick' in data:
-        apelido = " ".join(str(data['comment_nick'] or "").split())
-        if apelido:
-            erro = validar_apelido(apelido)
-            if erro:
-                return jsonify({"error": erro}), 400
-        campos['comment_nick'] = apelido or None
-
-    if not campos:
-        return jsonify({"error": "Nada para salvar."}), 400
-
-    # os nomes das colunas vêm das chaves fixas acima (nunca do usuário)
-    sets = ", ".join(f"{coluna} = ?" for coluna in campos)
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        q(f"UPDATE preferencias SET {sets} WHERE usuario_id = ?"),
-        (*campos.values(), usuario[0]),
+        q("UPDATE preferencias SET theme = ? WHERE usuario_id = ?"),
+        (tema, usuario[0]),
     )
     conn.commit()
     conn.close()
@@ -501,146 +430,6 @@ def desfazer_voto_da_conta(tipo):
     return jsonify({"success": True})
 
 
-# --- Rotas de Comentários ---
-@app.route('/api/comentarios', methods=['GET'])
-def get_comentarios():
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, nome, texto, data FROM comentarios ORDER BY id DESC")
-    rows = cursor.fetchall()
-    conn.close()
-
-    comentarios = [
-        {"id": r[0], "nome": r[1] or "Anônimo", "texto": r[2], "data": str(r[3]) if r[3] else ""}
-        for r in rows
-    ]
-    return jsonify(comentarios)
-
-@app.route('/api/comentarios', methods=['POST'])
-def add_comentario():
-    # Só quem tem conta pode comentar
-    usuario = usuario_atual()
-    if not usuario:
-        return jsonify({"error": "Entre na sua conta para comentar."}), 401
-
-    data = request.get_json(silent=True) or {}
-    nome = (data.get('nome') or '').strip()[:40] or '@' + usuario[1]
-    texto = (data.get('texto') or '').strip()
-
-    if not texto:
-        return jsonify({"error": "O texto é obrigatório"}), 400
-
-    if not nome_exibido_valido(nome, usuario):
-        return jsonify({"error": "O formato @nome é reservado ao usuário logado."}), 400
-
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute(
-        q("INSERT INTO comentarios (nome, texto, usuario_id) VALUES (?, ?, ?)"),
-        (nome, texto, usuario[0]),
-    )
-    conn.commit()
-    conn.close()
-
-    return jsonify({"success": True})
-
-# Apagar um comentário (só com a senha de moderação no cabeçalho X-Admin-Token)
-@app.route('/api/comentarios/<int:comentario_id>', methods=['DELETE'])
-def apagar_comentario(comentario_id):
-    if not ADMIN_TOKEN:
-        return jsonify({"error": "Moderação desativada"}), 503
-    if not token_admin_valido():
-        return jsonify({"error": "Não autorizado"}), 401
-
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute(q("DELETE FROM comentarios WHERE id = ?"), (comentario_id,))
-    apagados = cursor.rowcount
-    conn.commit()
-    conn.close()
-
-    if apagados == 0:
-        return jsonify({"error": "Comentário não encontrado"}), 404
-    return jsonify({"success": True})
-
-# --- Rotas de Favoritos (música, artista e álbum favoritos) ---
-@app.route('/api/favoritos/<tipo>', methods=['GET'])
-def get_favoritos(tipo):
-    if tipo not in TIPOS_FAVORITOS:
-        return jsonify({"error": "Tipo inválido"}), 400
-
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute(
-        q("SELECT id, nome, texto, data FROM favoritos WHERE tipo = ? ORDER BY id DESC"),
-        (tipo,),
-    )
-    rows = cursor.fetchall()
-    conn.close()
-
-    favoritos = [
-        {"id": r[0], "nome": r[1] or "Anônimo", "texto": r[2], "data": str(r[3]) if r[3] else ""}
-        for r in rows
-    ]
-    return jsonify(favoritos)
-
-@app.route('/api/favoritos/<tipo>', methods=['POST'])
-def add_favorito(tipo):
-    if tipo not in TIPOS_FAVORITOS:
-        return jsonify({"error": "Tipo inválido"}), 400
-
-    # Só quem tem conta pode comentar
-    usuario = usuario_atual()
-    if not usuario:
-        return jsonify({"error": "Entre na sua conta para comentar."}), 401
-
-    data = request.get_json(silent=True) or {}
-    # Na tela a pessoa escolhe entre @usuario e um apelido. Se vier vazio, usa o @usuario.
-    nome = (data.get('nome') or '').strip()[:40] or '@' + usuario[1]
-    texto = (data.get('texto') or '').strip()[:300]
-
-    if not texto:
-        return jsonify({"error": "O texto é obrigatório"}), 400
-
-    # Só não pode usar o @ de outra pessoa.
-    if not nome_exibido_valido(nome, usuario):
-        return jsonify({"error": "O formato @nome é reservado ao usuário logado."}), 400
-
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute(
-        q("INSERT INTO favoritos (tipo, nome, texto, usuario_id) VALUES (?, ?, ?, ?)"),
-        (tipo, nome, texto, usuario[0]),
-    )
-    conn.commit()
-    conn.close()
-
-    return jsonify({"success": True})
-
-# Apagar uma resposta de favoritos (mesma senha de moderação dos comentários)
-@app.route('/api/favoritos/<tipo>/<int:favorito_id>', methods=['DELETE'])
-def apagar_favorito(tipo, favorito_id):
-    if tipo not in TIPOS_FAVORITOS:
-        return jsonify({"error": "Tipo inválido"}), 400
-    if not ADMIN_TOKEN:
-        return jsonify({"error": "Moderação desativada"}), 503
-    if not token_admin_valido():
-        return jsonify({"error": "Não autorizado"}), 401
-
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute(
-        q("DELETE FROM favoritos WHERE id = ? AND tipo = ?"),
-        (favorito_id, tipo),
-    )
-    apagados = cursor.rowcount
-    conn.commit()
-    conn.close()
-
-    if apagados == 0:
-        return jsonify({"error": "Resposta não encontrada"}), 404
-    return jsonify({"success": True})
-
 # --- Rotas de Votação ---
 @app.route('/api/votos', methods=['GET'])
 def get_votos():
@@ -682,7 +471,7 @@ def registrar_voto():
     return jsonify({"success": True})
 
 # Zera a votação da semana (contagens gerais e votos das contas).
-# Protegida pela mesma senha de moderação (cabeçalho X-Admin-Token).
+# Protegida pela senha de moderação (cabeçalho X-Admin-Token).
 @app.route('/api/votos/reset', methods=['POST'])
 def resetar_votos():
     if not ADMIN_TOKEN:

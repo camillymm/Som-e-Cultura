@@ -49,6 +49,49 @@ let currentUser = null;
 /* Votos atuais deste navegador/conta: {artista:{name,sub}, musica:{name,sub}} */
 let votosAtuais = {};
 
+/* Imagens do Spotify já carregadas (chave "artista:Nome" ou "musica:Título") */
+const imagensPorNome = {};
+
+/* ===================== ANIMAÇÃO DE ENTRADA =====================
+   Elementos com a classe "reveal" (no HTML ou colocada por aqui) começam invisíveis
+   e aparecem aos poucos quando entram na tela. O atraso vem de --d (style="--d:150ms").
+   Depois que o efeito termina, a classe é retirada para não atrapalhar o hover. */
+const reveal = (function(){
+  const reduz = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const obs = (!reduz && 'IntersectionObserver' in window)
+    ? new IntersectionObserver(entradas=>{
+        entradas.forEach(e=>{
+          if(!e.isIntersecting) return;
+          const el = e.target;
+          obs.unobserve(el);
+          el.classList.add('visivel');
+          el.addEventListener('transitionend', function limpar(ev){
+            if(ev.target !== el || ev.propertyName !== 'opacity') return;
+            el.removeEventListener('transitionend', limpar);
+            el.classList.remove('reveal', 'reveal-zoom', 'visivel');
+            el.style.removeProperty('--d');
+          });
+        });
+      }, {threshold:.1, rootMargin:'0px 0px -5% 0px'})
+    : null;
+
+  function registrar(el, atraso){
+    if(!el || el.dataset.reveal) return;
+    el.dataset.reveal = '1';
+    el.classList.add('reveal');
+    if(atraso != null) el.style.setProperty('--d', atraso + 'ms');
+    if(obs) obs.observe(el); else el.classList.add('visivel');
+  }
+  /* vários elementos, um depois do outro */
+  function grupo(lista, passo){
+    [...lista].forEach((el, i)=> registrar(el, Math.min(i, 8) * (passo || 80)));
+  }
+
+  /* elementos que já vêm marcados no HTML */
+  document.querySelectorAll('.reveal').forEach(el=> registrar(el));
+  return {registrar, grupo};
+})();
+
 /* ===================== DADOS DA SEMANA (editáveis) ===================== */
 const TOP_ARTISTAS = [
   {name:"Froid", sub:"Hip-hop", bio:"Renato Alves Menezes Barreto, o Froid, nasceu em Belo Horizonte (MG) em 1993 e começou a carreira em Brasília no grupo Um Barril de Rap, ao lado de Sampa e Yank, ganhando notoriedade nas batalhas de rima da capital. Solo desde 2017, transita entre rap, trap e batidas mais melódicas, com letras que misturam crítica social e reflexão pessoal — traço marcante desde o hit \"Pseudosocial\". Tem certificações de ouro e platina com singles como \"SK8 do Matheus\" e \"Lamentável, pt. III\"."},
@@ -306,7 +349,7 @@ TOP_MUSICAS.forEach((m,i)=>{
   });
 });
 
-/* Render Álbuns (agora dentro da aba Linha do Tempo) */
+/* Render Álbuns (dentro da aba Linha do Tempo) */
 function spotifyAlbumUrl(al){
   if(al.spotify) return al.spotify;
   return `https://open.spotify.com/search/${encodeURIComponent(al.title + ' ' + al.artist)}/albums`;
@@ -323,6 +366,7 @@ ALBUNS.forEach(al=>{
       <span class="album-listen"><i class="fa-brands fa-spotify"></i> Ouvir no Spotify</span>
     </a>`);
 });
+reveal.grupo(albumGrid.querySelectorAll('.album-card'), 70);
 
 /* Render Glossário */
 const glossAccordion = document.getElementById('glossAccordion');
@@ -519,6 +563,13 @@ TIMELINE.forEach((t,i)=>{
 });
 renderTimelineDetail(0);
 
+/* escapeHtml */
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
 /* ===================== AUTENTICAÇÃO ===================== */
 const authListeners = [];
 function onAuthChange(fn){ authListeners.push(fn); }
@@ -539,7 +590,7 @@ const regUserHint   = document.getElementById('regUserHint');
 const REG_HINT_PADRAO = regUserHint ? regUserHint.textContent : '';
 let modalFocoAnterior = null;
 
-/* mesma regra do servidor (auth.py) */
+/* mesma regra do servidor (main.py) */
 function validarUsernameLocal(u){
   return /^[A-Za-z0-9_.]{3,20}$/.test(u) ? null : 'Use de 3 a 20 caracteres: letras, números, _ ou .';
 }
@@ -563,7 +614,7 @@ function renderAuthArea(){
     contaMenu.innerHTML = `
       <div class="conta-titulo">@${nome}</div>
       <button type="button" class="conta-acao" role="menuitem" data-auth="votos">Meus votos</button>
-      <button type="button" class="conta-acao" role="menuitem" data-auth="cartao">Gerar cartão dos votos</button>
+      <button type="button" class="conta-acao" role="menuitem" data-auth="cartao">Meu cartão da semana</button>
       <div class="conta-sair"><button type="button" class="conta-acao" role="menuitem" data-auth="logout">Sair</button></div>`;
   } else {
     contaBtn.classList.remove('logada');
@@ -573,7 +624,7 @@ function renderAuthArea(){
     contaInicial.hidden = true;
     contaIcone.style.display = '';
     contaMenu.innerHTML = `
-      <p class="conta-sub">Entre para salvar seus votos em qualquer aparelho e para comentar.</p>
+      <p class="conta-sub">Entre para salvar seus votos em qualquer aparelho.</p>
       <button type="button" class="conta-cta contorno" role="menuitem" data-auth="login">Fazer login</button>
       <button type="button" class="conta-cta cheio" role="menuitem" data-auth="register">Criar conta</button>`;
   }
@@ -640,6 +691,15 @@ function openModal(modal){
   if(primeiro) setTimeout(()=>primeiro.focus(), 30);
 }
 
+/* leva a pessoa até a caixa "Meus votos" (onde fica a prévia do cartão) */
+function irParaMeusVotos(){
+  goToTab('votacao');
+  setTimeout(()=>{
+    const hist = document.getElementById('voteHistory');
+    if(hist) hist.scrollIntoView({behavior:'smooth', block:'start'});
+  }, 450);
+}
+
 /* ----- interações do menu da conta ----- */
 if(contaBtn && contaMenu){
   contaBtn.addEventListener('click', e=>{
@@ -654,17 +714,7 @@ if(contaBtn && contaMenu){
     fecharMenuConta(true);
     if(acao === 'login') openModal(loginModal);
     else if(acao === 'register') openModal(registerModal);
-    else if(acao === 'votos'){
-      goToTab('votacao');
-      setTimeout(()=>{
-        const hist = document.getElementById('voteHistory');
-        if(hist) hist.scrollIntoView({behavior:'smooth', block:'start'});
-      }, 450);
-    }
-    else if(acao === 'cartao'){
-      if(Object.keys(votosAtuais).length) abrirCartao();
-      else goToTab('votacao');                 // ainda não votou: leva para a votação
-    }
+    else if(acao === 'votos' || acao === 'cartao') irParaMeusVotos();
     else if(acao === 'logout'){
       await authRequest('POST', '/auth/logout');
       setUser(null);
@@ -775,7 +825,7 @@ if(registerForm){
 
 /* ===================== EXTRAS DA VOTAÇÃO =====================
    1) confete ao votar   2) barras que crescem   3) histórico dos meus votos
-   4) cartão "Meus votos da semana" (imagem para os stories) */
+   4) cartão "Meus votos da semana" (imagem para os stories) com prévia na página */
 
 /* ----- 1) confete em tons de vinho/bordô ----- */
 const CONFETE_CORES = ['#6b1f2e','#8b2635','#a63446','#c0485a','#d9788a','#f6f3ec'];
@@ -804,28 +854,33 @@ function dispararConfete(botao){
   setTimeout(()=>camada.remove(), 1500);
 }
 
-/* ----- 2) barras que crescem de zero até o valor ----- */
+/* ----- 2) barras e porcentagens que crescem de zero até o valor -----
+   Cada linha do resultado tem [data-linha], um .vote-pct (com data-pct) e,
+   opcionalmente, um .vote-bar-fill. */
 function animarBarrasDe(container){
-  const fills = container.querySelectorAll('.vote-bar-fill');
-  if(!fills.length) return;
+  const linhas = container.querySelectorAll('.vote-resultado [data-linha]');
+  if(!linhas.length) return;
   const reduz = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DUR = 900, PASSO = 90;
   container.dataset.animando = '1';
-  fills.forEach((fill, i)=>{
-    const alvo = parseInt(fill.dataset.pct || '0', 10);
-    const pctEl = fill.closest('.vo-track-wrap').querySelector('.vote-pct');
+  linhas.forEach((linha, i)=>{
+    const pctEl = linha.querySelector('.vote-pct');
+    const fill = linha.querySelector('.vote-bar-fill');
+    if(!pctEl) return;
+    const alvo = parseInt(pctEl.dataset.pct || '0', 10);
     if(reduz){
-      fill.style.width = alvo + '%';
+      if(fill) fill.style.width = alvo + '%';
       pctEl.textContent = alvo + '%';
       return;
     }
-    fill.style.transition = 'none';
-    fill.style.width = '0%';
+    if(fill){ fill.style.transition = 'none'; fill.style.width = '0%'; }
     pctEl.textContent = '0%';
-    void fill.offsetWidth;                       // força o navegador a registrar o zero
+    void container.offsetWidth;                  // força o navegador a registrar o zero
     const atraso = i * PASSO;
-    fill.style.transition = `width ${DUR}ms cubic-bezier(.2,.8,.2,1) ${atraso}ms`;
-    fill.style.width = alvo + '%';
+    if(fill){
+      fill.style.transition = `width ${DUR}ms cubic-bezier(.2,.8,.2,1) ${atraso}ms`;
+      fill.style.width = alvo + '%';
+    }
     const t0 = performance.now() + atraso;
     (function passo(t){
       const k = Math.min(Math.max((t - t0) / DUR, 0), 1);
@@ -834,12 +889,14 @@ function animarBarrasDe(container){
     })(performance.now());
   });
   setTimeout(()=>{
-    fills.forEach(f=>{ f.style.transition = ''; });
+    linhas.forEach(l=>{ const f = l.querySelector('.vote-bar-fill'); if(f) f.style.transition = ''; });
     delete container.dataset.animando;
-  }, fills.length * PASSO + DUR + 120);
+  }, linhas.length * PASSO + DUR + 120);
 }
 function animarBarrasDaAba(){
-  document.querySelectorAll('#voteArtista, #voteMusica').forEach(animarBarrasDe);
+  document.querySelectorAll('#voteArtista, #voteMusica').forEach(c=>{
+    if(c.querySelector('.vote-resultado:not([hidden])')) animarBarrasDe(c);
+  });
 }
 
 /* ----- 3) histórico dos meus votos (salvo neste navegador) ----- */
@@ -870,60 +927,11 @@ function rotuloSemana(inicio){
   if(inicio.getTime() === passada.getTime()) return 'Semana passada';
   return 'Semana de ' + inicio.toLocaleDateString('pt-BR', {day:'2-digit', month:'short'});
 }
-async function renderHistorico(){
-  const box = document.getElementById('voteHistory');
-  if(!box) return;
-  const lista = await histLer();
-  const temVoto = Object.keys(votosAtuais).length > 0;
-
-  const grupos = new Map();
-  lista.slice().reverse().forEach(v=>{
-    const ini = inicioDaSemana(v.data);
-    const k = ini.getTime();
-    if(!grupos.has(k)) grupos.set(k, {ini, itens:[]});
-    grupos.get(k).itens.push(v);
-  });
-  const semanas = [...grupos.values()].slice(0, 12).map(g=>`
-    <div class="hist-semana">
-      <span class="hist-rotulo">${rotuloSemana(g.ini)}</span>
-      <ul>${g.itens.map(v=>`
-        <li>
-          <i class="fa-solid ${v.tipo === 'artista' ? ARTIST_ICON : SONG_ICON}" aria-hidden="true"></i>
-          <span class="hist-nome">${escapeHtml(v.nome)}${v.sub ? `<small>${escapeHtml(v.sub)}</small>` : ''}</span>
-          <span class="hist-tipo">${v.tipo === 'artista' ? 'Artista' : 'Música'}</span>
-        </li>`).join('')}
-      </ul>
-    </div>`).join('');
-
-  const botoes = `
-    <div class="hist-actions">
-      ${temVoto ? '<button type="button" class="hist-btn" data-hist="cartao">Gerar cartão dos meus votos</button>' : ''}
-      ${lista.length ? '<button type="button" class="hist-btn ghost" data-hist="limpar">Limpar histórico</button>' : ''}
-    </div>`;
-
-  box.innerHTML = `
-    <div class="hist-head"><h3>MEUS VOTOS</h3>${botoes}</div>
-    ${lista.length ? semanas : '<p class="hist-vazio">Seus votos vão aparecer aqui, semana a semana. Vote em um artista ou em uma música para começar.</p>'}`;
-}
-const voteHistoryEl = document.getElementById('voteHistory');
-if(voteHistoryEl){
-  voteHistoryEl.addEventListener('click', async e=>{
-    const btn = e.target.closest('[data-hist]');
-    if(!btn) return;
-    if(btn.dataset.hist === 'cartao') abrirCartao();
-    else if(btn.dataset.hist === 'limpar'){
-      if(!confirm('Apagar o histórico de votos salvo neste navegador?')) return;
-      try{ localStorage.removeItem(histChave()); }catch(err){}
-      renderHistorico();
-    }
-  });
-}
 
 /* ----- 4) cartão "MEUS VOTOS DA SEMANA" (imagem 1080x1920 para os stories) -----
    Design "Equalizador": gradiente navy do site, barras de áudio em creme,
-   a música e o artista em que a pessoa votou. Usa só as cores do site
-   (navy + creme). Se a pessoa votou em apenas uma categoria, a outra
-   aparece como "—". Para mexer no visual, edite só gerarCartaoVoto(). */
+   a música e o artista em que a pessoa votou. Se a pessoa votou em apenas uma
+   categoria, a outra aparece como "—". Para mexer no visual, edite só gerarCartaoVoto(). */
 const CARTAO_BARRAS = [60,110,80,160,120,200,140,180,90,150,70,120,50];   // alturas (x3 no desenho)
 
 /* reduz a fonte até o texto caber na largura máxima */
@@ -1070,41 +1078,118 @@ async function gerarCartaoVoto(){
   return new Promise(resolve => c.toBlob(resolve, 'image/png'));
 }
 
-const cardModal    = document.getElementById('cardModal');
-const cardPreview  = document.getElementById('cardPreview');
-const cardDownload = document.getElementById('cardDownload');
-const cardShare    = document.getElementById('cardShare');
+/* ----- caixa "MEUS VOTOS": prévia do cartão + botões + histórico ----- */
 let cartaoUrl = null, cartaoArquivo = null;
+let histVersao = 0;   // descarta desenhos antigos se a função for chamada duas vezes seguidas
 
-async function abrirCartao(){
-  if(!cardModal) return;
-  const blob = await gerarCartaoVoto();
-  if(!blob) return;
-  if(cartaoUrl) URL.revokeObjectURL(cartaoUrl);
-  cartaoUrl = URL.createObjectURL(blob);
-  cartaoArquivo = new File([blob], 'meus-votos-som-e-cultura.png', {type:'image/png'});
-  cardPreview.src = cartaoUrl;
-  cardDownload.href = cartaoUrl;
-  cardShare.hidden = !(navigator.canShare && navigator.canShare({files:[cartaoArquivo]}));
-  cardModal.hidden = false;
-  document.body.classList.add('modal-open');
+async function renderHistorico(){
+  const box = document.getElementById('voteHistory');
+  if(!box) return;
+  const minhaVez = ++histVersao;
+
+  let lista = await histLer();
+
+  /* semeia o histórico uma única vez com os votos que já existiam (votos antigos não tinham registro) */
+  const chaveSemente = histChave() + ':semeado';
+  if(!lista.length && Object.keys(votosAtuais).length && !(await storageGet(chaveSemente))){
+    for(const tipo of Object.keys(votosAtuais)){
+      await histRegistrar(tipo, votosAtuais[tipo].name, votosAtuais[tipo].sub);
+    }
+    await storageSet(chaveSemente, true);
+    lista = await histLer();
+  }
+
+  const temVoto = Object.keys(votosAtuais).length > 0;
+  const blob = temVoto ? await gerarCartaoVoto() : null;
+  if(minhaVez !== histVersao) return;   // outra chamada mais nova assumiu
+
+  if(cartaoUrl){ URL.revokeObjectURL(cartaoUrl); cartaoUrl = null; }
+  cartaoArquivo = null;
+  if(blob){
+    cartaoUrl = URL.createObjectURL(blob);
+    cartaoArquivo = new File([blob], 'meus-votos-som-e-cultura.png', {type:'image/png'});
+  }
+  const podeCompartilhar = !!(cartaoArquivo && navigator.canShare && navigator.canShare({files:[cartaoArquivo]}));
+
+  /* histórico semana a semana (fica recolhido) */
+  const grupos = new Map();
+  lista.slice().reverse().forEach(v=>{
+    const ini = inicioDaSemana(v.data);
+    const k = ini.getTime();
+    if(!grupos.has(k)) grupos.set(k, {ini, itens:[]});
+    grupos.get(k).itens.push(v);
+  });
+  const semanas = [...grupos.values()].slice(0, 12).map(g=>`
+    <div class="hist-semana">
+      <span class="hist-rotulo">${rotuloSemana(g.ini)}</span>
+      <ul>${g.itens.map(v=>`
+        <li>
+          <i class="fa-solid ${v.tipo === 'artista' ? ARTIST_ICON : SONG_ICON}" aria-hidden="true"></i>
+          <span class="hist-nome">${escapeHtml(v.nome)}${v.sub ? `<small>${escapeHtml(v.sub)}</small>` : ''}</span>
+          <span class="hist-tipo">${v.tipo === 'artista' ? 'Artista' : 'Música'}</span>
+        </li>`).join('')}
+      </ul>
+    </div>`).join('');
+
+  const detalhes = lista.length ? `
+    <details class="hist-detalhes">
+      <summary>Histórico dos meus votos (${lista.length})</summary>
+      ${semanas}
+      <button type="button" class="hist-btn ghost" data-hist="limpar">Limpar histórico</button>
+    </details>` : '';
+
+  const previa = (temVoto && cartaoUrl) ? `
+    <div class="cartao-previa">
+      <img class="cartao-mini" src="${cartaoUrl}" alt="Prévia do cartão Meus votos da semana">
+      <div class="cartao-lado">
+        <p class="cartao-titulo">Seu cartão da semana</p>
+        <p class="cartao-txt">Uma imagem pronta para postar nos stories.</p>
+        <div class="cartao-botoes">
+          <a class="hist-btn" href="${cartaoUrl}" download="meus-votos-som-e-cultura.png"><i class="fa-solid fa-download" aria-hidden="true"></i> Baixar</a>
+          ${podeCompartilhar ? '<button type="button" class="hist-btn ghost" data-hist="compartilhar"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Stories</button>' : ''}
+        </div>
+      </div>
+    </div>` : `
+    <div class="hist-vazio-bloco">
+      <svg class="disco-mini" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="30" fill="#0b0f1c" stroke="#2a3350" stroke-width="1"/>
+        <circle cx="32" cy="32" r="23" fill="none" stroke="#232c47" stroke-width="1"/>
+        <circle cx="32" cy="32" r="16" fill="none" stroke="#232c47" stroke-width="1"/>
+        <circle cx="32" cy="32" r="9" fill="#f3f1ea"/>
+        <circle cx="32" cy="32" r="2" fill="#0b0f1c"/>
+        <path d="M44 14 A24 24 0 0 1 52 28" fill="none" stroke="#3a4568" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <p class="hist-vazio-titulo">Nenhum voto ainda</p>
+      <p class="hist-vazio">Escolha acima e eles aparecem aqui.</p>
+    </div>`;
+
+  box.innerHTML = `
+    <div class="hist-head"><h3>MEUS VOTOS</h3><span class="hist-sem">ESTA SEMANA</span></div>
+    ${previa}
+    ${detalhes}`;
 }
-function fecharCartao(){
-  if(!cardModal) return;
-  cardModal.hidden = true;
-  document.body.classList.remove('modal-open');
-}
-if(cardModal){
-  cardModal.addEventListener('mousedown', e=>{ if(e.target === cardModal) fecharCartao(); });
-  cardModal.querySelectorAll('[data-close-card]').forEach(b=>b.addEventListener('click', fecharCartao));
-  document.addEventListener('keydown', e=>{ if(e.key === 'Escape' && !cardModal.hidden) fecharCartao(); });
-  cardShare.addEventListener('click', ()=>{
-    if(!cartaoArquivo) return;
-    navigator.share({files:[cartaoArquivo], title:'Meus votos da semana — Som & Cultura', text:'Vote você também!'}).catch(()=>{});
+const voteHistoryEl = document.getElementById('voteHistory');
+if(voteHistoryEl){
+  voteHistoryEl.addEventListener('click', e=>{
+    const btn = e.target.closest('[data-hist]');
+    if(!btn) return;
+    if(btn.dataset.hist === 'compartilhar'){
+      if(!cartaoArquivo) return;
+      navigator.share({files:[cartaoArquivo], title:'Meus votos da semana — Som & Cultura', text:'Vote você também!'}).catch(()=>{});
+    } else if(btn.dataset.hist === 'limpar'){
+      if(!confirm('Apagar o histórico de votos salvo neste navegador?')) return;
+      try{
+        localStorage.removeItem(histChave());
+        localStorage.removeItem(histChave() + ':semeado');
+      }catch(err){}
+      renderHistorico();
+    }
   });
 }
 
-/* Votação */
+/* ===================== VOTAÇÃO =====================
+   Antes de votar: grade de fotos (toque para escolher) e botão "Votar em ...".
+   Depois de votar: o mais votado ganha um cartão em destaque e os outros viram barras. */
 const VOTE_CONFIGS = {
   artista: {
     tipo: 'artista',
@@ -1145,6 +1230,17 @@ async function fetchVoteCounts(cfg){
   return counts;
 }
 
+/* foto (ou ícone) de uma opção da votação; data-imgkey permite trocar pela imagem do Spotify depois */
+function fotoVoteHtml(cfg, o, classe){
+  const chave = cfg.tipo + ':' + o.name;
+  const src = o.img || imagensPorNome[chave] || '';
+  const icone = cfg.tipo === 'artista' ? ARTIST_ICON : SONG_ICON;
+  const conteudo = src
+    ? `<img class="avatar-img" src="${src}" alt="${escapeHtml(o.name)}" loading="lazy">`
+    : `<i class="fa-solid ${icone} avatar-icon" aria-hidden="true"></i>`;
+  return `<span class="${classe}" data-imgkey="${escapeHtml(chave)}">${conteudo}</span>`;
+}
+
 async function renderVoteCard(containerId, cfg, votedKey){
   const container = document.getElementById(containerId);
   let counts = await fetchVoteCounts(cfg);
@@ -1167,81 +1263,118 @@ async function renderVoteCard(containerId, cfg, votedKey){
     if(op) votosAtuais[cfg.tipo] = {name: op.name, sub: op.sub};
   }
   let pending = null;
+  let assinatura = '';
 
-  const cardIcon = cfg.tipo === 'artista' ? ARTIST_ICON : SONG_ICON;
-  const optionsHtml = cfg.options.map(o=>`
-    <label class="vote-option" data-id="${o.id}">
-      <span class="vote-radio"></span>
-      ${avatarHtml(o.name, o.img, cardIcon)}
-      <span class="vo-text"><span class="vo-name">${o.name}</span><span class="vo-sub">${o.sub}</span></span>
-      <span class="vo-track-wrap">
-        <span class="vote-bar-track"><span class="vote-bar-fill" id="${containerId}-fill-${o.id}"></span></span>
-        <span class="vote-pct" id="${containerId}-pct-${o.id}">0%</span>
-      </span>
+  const tilesHtml = cfg.options.map(o=>`
+    <label class="vote-tile" data-id="${o.id}">
+      <input type="radio" class="sr-only" name="${containerId}-opcao" value="${o.id}">
+      ${fotoVoteHtml(cfg, o, 'vote-photo')}
+      <span class="tile-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+      <span class="tile-name">${escapeHtml(o.name)}</span>
+      <span class="tile-sub">${escapeHtml(o.sub)}</span>
     </label>`).join('');
 
   container.innerHTML = `
     <h3>${cfg.title}</h3>
-    <div class="vote-options">${optionsHtml}</div>
-    <button class="vote-btn" id="${containerId}-submit">Votar</button>
-  `;
+    <div class="vote-escolha">
+      <div class="tile-grid">${tilesHtml}</div>
+      <p class="vote-hint" role="status" hidden></p>
+      <button type="button" class="vote-btn" id="${containerId}-submit">Votar</button>
+    </div>
+    <div class="vote-resultado" hidden></div>`;
 
-  function updateBars(){
-    const total = cfg.options.reduce((s,o)=>s+(counts[o.id]||0),0);
-    cfg.options.forEach(o=>{
-      const pct = total ? Math.round((counts[o.id]/total)*100) : 0;
-      const fill = document.getElementById(`${containerId}-fill-${o.id}`);
-      fill.dataset.pct = pct;                       // valor final (usado pela animação)
-      if(container.dataset.animando) return;        // durante a animação, ela cuida da tela
-      fill.style.width = pct+'%';
-      document.getElementById(`${containerId}-pct-${o.id}`).textContent = pct+'%';
-    });
-  }
-  function setSelected(id){
-    container.querySelectorAll('.vote-option').forEach(el=>{
-      el.classList.toggle('selected', el.dataset.id===id);
-    });
-  }
+  const escolha = container.querySelector('.vote-escolha');
+  const resultado = container.querySelector('.vote-resultado');
   const submitBtn = document.getElementById(`${containerId}-submit`);
+  const hint = container.querySelector('.vote-hint');
 
-  function lockAsVoted(){
-    container.querySelectorAll('.vote-option').forEach(el=>{
-      el.classList.add('voted');
-      el.style.cursor = 'default';
-    });
-    container.classList.remove('results-hidden');
-    setSelected(voted);
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Seu voto foi registrado ✓';
+  /* ----- resultado: líder em destaque + barras ----- */
+  function ordenadas(){
+    return cfg.options
+      .map((o, i)=>({o, i, n: counts[o.id] || 0}))
+      .sort((a, b)=> b.n - a.n || a.i - b.i);
+  }
+  function resultadoHtml(){
+    const lista = ordenadas();
+    const total = lista.reduce((s, x)=> s + x.n, 0);
+    const pct = n => total ? Math.round((n / total) * 100) : 0;
+    const chip = id => id === voted ? '<span class="chip-voto">Seu voto</span>' : '';
+    const [topo, ...resto] = lista;
+    const emAlta = total > 0 && topo.n > 0;
+    const meu = cfg.options.find(o=>o.id === voted);
+
+    const liderHtml = `
+      <div class="lider" data-linha>
+        ${fotoVoteHtml(cfg, topo.o, 'lider-foto')}
+        <div class="lider-info">
+          ${emAlta ? '<span class="badge-alta">EM ALTA</span>' : ''}
+          <span class="lider-nome">${escapeHtml(topo.o.name)}</span>
+          <span class="lider-sub">${escapeHtml(topo.o.sub)} ${chip(topo.o.id)}</span>
+        </div>
+        <span class="vote-pct lider-pct" data-pct="${pct(topo.n)}">${pct(topo.n)}%</span>
+      </div>`;
+
+    const restoHtml = resto.map(x=>`
+      <div class="mini-linha" data-linha>
+        <span class="mini-nome">${escapeHtml(x.o.name)} ${chip(x.o.id)}</span>
+        <span class="vote-bar-track"><span class="vote-bar-fill" style="width:${pct(x.n)}%"></span></span>
+        <span class="vote-pct" data-pct="${pct(x.n)}">${pct(x.n)}%</span>
+      </div>`).join('');
+
+    return `
+      ${liderHtml}
+      ${restoHtml}
+      <div class="vote-status"><i class="fa-solid fa-check" aria-hidden="true"></i> Seu voto: ${meu ? escapeHtml(meu.name) : '—'}</div>`;
+  }
+  /* só redesenha se algo mudou (evita as barras "piscarem" a cada atualização automática) */
+  function atualizarResultado(forcar){
+    if(!forcar && container.dataset.animando) return;
+    const lista = ordenadas();
+    const sig = lista.map(x=>x.o.id + ':' + x.n).join('|') + '|' + voted;
+    if(!forcar && sig === assinatura) return;
+    assinatura = sig;
+    resultado.innerHTML = resultadoHtml();
+  }
+  function mostrarResultado(animar){
+    escolha.hidden = true;
+    resultado.hidden = false;
+    atualizarResultado(true);
+    if(animar) animarBarrasDe(container);
   }
 
-  updateBars();
-
+  /* atualização automática a cada 10 segundos (só depois que a pessoa votou) */
   if(voteTimers[containerId]) clearInterval(voteTimers[containerId]);
   voteTimers[containerId] = setInterval(async ()=>{
-    if(document.hidden) return;
+    if(document.hidden || !voted) return;
     counts = await fetchVoteCounts(cfg);
-    updateBars();
+    atualizarResultado(false);
   }, 10000);
 
   if(voted){
-    lockAsVoted();
-  } else {
-    container.classList.add('results-hidden');
-    submitBtn.textContent = 'Votar';
+    mostrarResultado(false);
   }
 
-  container.querySelectorAll('.vote-option').forEach(el=>{
-    el.addEventListener('click', ()=>{
+  /* ----- escolher uma opção ----- */
+  container.querySelectorAll('.vote-tile input').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
       if(voted) return;
-      pending = el.dataset.id;
-      setSelected(pending);
+      pending = inp.value;
+      const op = cfg.options.find(o=>o.id === pending);
+      submitBtn.textContent = 'Votar em ' + op.name;
+      hint.hidden = true;
     });
   });
 
+  /* ----- votar ----- */
   submitBtn.addEventListener('click', async ()=>{
-    if(voted || !pending) return;
+    if(voted) return;
+    if(!pending){
+      hint.textContent = 'Toque em uma das fotos para escolher o seu voto.';
+      hint.hidden = false;
+      return;
+    }
     const opt = cfg.options.find(o=>o.id===pending);
+    const textoBotao = 'Votar em ' + opt.name;
     submitBtn.disabled = true;
     submitBtn.textContent = 'Enviando...';
     /* logado: primeiro reserva o voto na conta (1 por categoria) */
@@ -1253,14 +1386,14 @@ async function renderVoteCard(containerId, cfg, votedKey){
       }
       const reserva = await authRequest('POST', '/me/votos', {tipo: cfg.tipo, item_nome: opt.name});
       if(reserva.status === 409){
-        currentUser.votos[cfg.tipo] = currentUser.votos[cfg.tipo] || opt.name;
-        container.classList.remove('results-hidden');
-        submitBtn.textContent = 'Você já votou nesta categoria';
+        /* a conta já tinha votado nesta categoria (em outro aparelho): recarrega o estado da conta */
+        await initAuth();
+        notifyAuthChange();
         return;
       }
       if(!reserva.ok){
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Votar';
+        submitBtn.textContent = textoBotao;
         alert(reserva.data.error || 'Não foi possível registrar seu voto agora. Tente novamente em instantes.');
         return;
       }
@@ -1273,23 +1406,22 @@ async function renderVoteCard(containerId, cfg, votedKey){
       if(currentUser) currentUser.votos[cfg.tipo] = opt.name;
       votosAtuais[cfg.tipo] = {name: opt.name, sub: opt.sub};
       await histRegistrar(cfg.tipo, opt.name, opt.sub);
-      updateBars();
-      lockAsVoted();
-      /* comemoração: confete bordô + botão que "pulsa" + barras crescendo */
+      /* comemoração: confete bordô, depois o resultado aparece com as barras crescendo */
       submitBtn.classList.add('votou');
       dispararConfete(submitBtn);
-      animarBarrasDe(container);
+      mostrarResultado(true);
+      aplicarImagensNaVotacao();
       renderHistorico();
     } else {
       if(currentUser) authRequest('DELETE', '/me/votos/' + cfg.tipo);   // desfaz a reserva
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Votar';
+      submitBtn.textContent = textoBotao;
       alert('Não foi possível registrar seu voto agora. O servidor pode estar iniciando — aguarde alguns segundos e tente novamente.');
     }
   });
 }
 
-/* Imagens via Spotify oEmbed */
+/* ===================== IMAGENS VIA SPOTIFY (oEmbed) ===================== */
 const thumbCache = {};
 function spotifyThumb(url){
   if(!url) return Promise.resolve('');
@@ -1320,8 +1452,6 @@ function trocarCapaAlbum(coverEl, src, alt){
     `<img src="${src}" alt="${alt}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;">`);
 }
 
-const imagensPorNome = {};
-
 async function carregarImagensSpotify(){
   const tarefas = [];
   TOP_ARTISTAS.forEach((a,i)=>{
@@ -1349,12 +1479,12 @@ async function carregarImagensSpotify(){
   await Promise.all(tarefas);
 }
 
+/* troca ícones pelas fotos do Spotify em tudo o que é da votação (grade e líder) */
 function aplicarImagensNaVotacao(){
-  [['voteArtista', VOTE_CONFIGS.artista, 'artista:'], ['voteMusica', VOTE_CONFIGS.musica, 'musica:']].forEach(([id, cfg, prefixo])=>{
-    cfg.options.forEach(o=>{
-      const el = document.querySelector(`#${id} .vote-option[data-id="${o.id}"] .avatar`);
-      trocarAvatar(el, imagensPorNome[prefixo + o.name], o.name);
-    });
+  document.querySelectorAll('#voteArtista [data-imgkey], #voteMusica [data-imgkey]').forEach(el=>{
+    const src = imagensPorNome[el.dataset.imgkey];
+    if(!src || el.querySelector('img')) return;
+    trocarAvatar(el, src, el.dataset.imgkey.split(':').slice(1).join(':'));
   });
 }
 
@@ -1376,192 +1506,6 @@ onAuthChange(()=>{
     renderHistorico();
   });
 });
-
-/* escapeHtml */
-function escapeHtml(str){
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
-/* ===================== COMENTÁRIOS & INDICAÇÕES (favoritos) =====================
-   Só quem tem conta comenta. Quem não está logado vê um aviso com os botões
-   "Fazer login" e "Criar conta" no lugar do formulário.
-   Quem está logado escolhe aparecer com o @usuário ou com um apelido. */
-const FAVORITOS = {
-  musica:  {botao:'Sua música favorita',  placeholder:'Qual é a sua música favorita?'},
-  artista: {botao:'Seu artista favorito', placeholder:'Quem é o seu artista favorito?'},
-  album:   {botao:'Seu álbum favorito',   placeholder:'Qual é o seu álbum favorito?'},
-};
-const favButtons  = document.getElementById('favButtons');
-const favSections = document.getElementById('favSections');
-
-/* ----- como a pessoa aparece nos comentários: @usuário ou apelido ----- */
-const nameControls = [];
-let authPronto = false;   // vira true quando o servidor já disse se há alguém logado
-
-function opcoesDeNome(){
-  if(!currentUser) return [];
-  return [
-    {v:'user', t:'@' + currentUser.username},
-    {v:'nick', t:'Usar um apelido'},
-  ];
-}
-function refreshNameModes(){
-  const prefs = (currentUser && currentUser.preferences) || {};
-  const opcoes = opcoesDeNome();
-  const padrao = opcoes.some(o=>o.v === prefs.comment_mode) ? prefs.comment_mode : 'user';
-  nameControls.forEach(({modeEl, nickEl, formEl, gateEl})=>{
-    if(!authPronto){            // ainda não sabemos se há alguém logado: não mostra nada (evita piscar)
-      formEl.hidden = true;
-      gateEl.hidden = true;
-      return;
-    }
-    formEl.hidden = !currentUser;
-    gateEl.hidden = !!currentUser;
-    if(!currentUser) return;
-    modeEl.innerHTML = opcoes.map(o=>`<option value="${o.v}">${escapeHtml(o.t)}</option>`).join('');
-    modeEl.value = padrao;
-    if(prefs.comment_nick && !nickEl.value) nickEl.value = prefs.comment_nick;
-    nickEl.hidden = modeEl.value !== 'nick';
-  });
-}
-function aplicarModoEmTodos(modo){
-  nameControls.forEach(({modeEl, nickEl})=>{
-    modeEl.value = modo;
-    nickEl.hidden = modo !== 'nick';
-  });
-}
-function salvarPrefsComentario(campos){
-  if(!currentUser) return;
-  Object.assign(currentUser.preferences, campos);
-  authRequest('PUT', '/me/preferences', campos);
-}
-function nomeEscolhido(modeEl, nickEl){
-  if(!currentUser) return {erro:'Entre na sua conta para comentar.'};
-  if(modeEl.value === 'nick'){
-    const nick = nickEl.value.trim().replace(/\s+/g, ' ');
-    if(nick.length < 2) return {erro:'Escolha um apelido com pelo menos 2 caracteres.'};
-    if(nick.startsWith('@')) return {erro:'O apelido não pode começar com @ (formato reservado para usuários).'};
-    return {nome: nick};
-  }
-  return {nome: '@' + currentUser.username};
-}
-function mostrarMsgComentario(el, msg){
-  el.textContent = msg || '';
-  el.hidden = !msg;
-}
-onAuthChange(refreshNameModes);
-authReady.then(()=>{ authPronto = true; refreshNameModes(); });
-
-async function loadFavoritos(tipo, listEl){
-  const itens = await apiGet('/favoritos/' + tipo);
-  listEl.innerHTML = '';
-  if(!itens){
-    listEl.innerHTML = '<li class="c-vazio">Não foi possível carregar os comentários agora. Tente novamente em instantes.</li>';
-    return;
-  }
-  if(!itens.length){
-    listEl.innerHTML = '<li class="c-vazio">Ainda não há comentários aqui. Seja a primeira pessoa a comentar!</li>';
-    return;
-  }
-  itens.forEach(c=>{
-    listEl.insertAdjacentHTML('beforeend', `
-      <li>
-        <div class="c-head"><span class="c-name">${escapeHtml(c.nome)}</span></div>
-        <div class="c-text">${escapeHtml(c.texto)}</div>
-      </li>`);
-  });
-}
-
-if(favButtons && favSections){
-  Object.entries(FAVORITOS).forEach(([tipo, cfg])=>{
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'fav-btn';
-    btn.textContent = cfg.botao;
-    favButtons.appendChild(btn);
-
-    const sec = document.createElement('div');
-    sec.className = 'fav-section';
-    sec.hidden = true;
-    sec.innerHTML = `
-      <div class="comment-gate" hidden>
-        <p>Entre na sua conta para comentar. Você pode aparecer com o seu @usuário ou com um apelido.</p>
-        <div class="gate-actions">
-          <button type="button" class="conta-cta contorno" data-gate="login">Fazer login</button>
-          <button type="button" class="conta-cta cheio" data-gate="register">Criar conta</button>
-        </div>
-      </div>
-      <form class="comment-form" hidden>
-        <textarea placeholder="${cfg.placeholder}" required></textarea>
-        <div class="comment-form-row">
-          <select class="name-mode" aria-label="Como você quer aparecer no comentário"></select>
-          <input type="text" class="nick-input" placeholder="Seu apelido" maxlength="24" autocomplete="off" hidden>
-          <button type="submit" class="btn">Enviar</button>
-        </div>
-        <p class="comment-msg" role="alert" hidden></p>
-      </form>
-      <ul class="comment-list"></ul>`;
-    favSections.appendChild(sec);
-
-    const form   = sec.querySelector('form');
-    const gate   = sec.querySelector('.comment-gate');
-    const textEl = sec.querySelector('textarea');
-    const modeEl = sec.querySelector('.name-mode');
-    const nickEl = sec.querySelector('.nick-input');
-    const msgEl  = sec.querySelector('.comment-msg');
-    nameControls.push({modeEl, nickEl, formEl: form, gateEl: gate});
-    refreshNameModes();
-    modeEl.addEventListener('change', ()=>{
-      aplicarModoEmTodos(modeEl.value);
-      salvarPrefsComentario({comment_mode: modeEl.value});
-    });
-    gate.addEventListener('click', e=>{
-      const b = e.target.closest('[data-gate]');
-      if(!b) return;
-      openModal(b.dataset.gate === 'register' ? registerModal : loginModal);
-    });
-    const listEl = sec.querySelector('.comment-list');
-    loadFavoritos(tipo, listEl);
-
-    function abrirSecao(){
-      favSections.querySelectorAll('.fav-section').forEach(s=> s.hidden = true);
-      favButtons.querySelectorAll('.fav-btn').forEach(b=> b.classList.remove('active'));
-      sec.hidden = false;
-      btn.classList.add('active');
-    }
-    btn.addEventListener('click', abrirSecao);
-    if(favButtons.children.length === 1) abrirSecao();
-
-    form.addEventListener('submit', async e=>{
-      e.preventDefault();
-      if(!currentUser){ openModal(loginModal); return; }
-      const texto = textEl.value.trim();
-      if(!texto) return;
-      const escolha = nomeEscolhido(modeEl, nickEl);
-      if(escolha.erro){ mostrarMsgComentario(msgEl, escolha.erro); return; }
-      mostrarMsgComentario(msgEl, '');
-      const nome = escolha.nome;
-      const enviar = form.querySelector('button[type="submit"]');
-      enviar.disabled = true;
-      const r = await authRequest('POST', '/favoritos/' + tipo, {nome, texto});
-      enviar.disabled = false;
-      if(r.ok && r.data.success){
-        textEl.value = '';
-        if(modeEl.value === 'nick') salvarPrefsComentario({comment_nick: nickEl.value.trim()});
-        loadFavoritos(tipo, listEl);
-      } else if(r.status === 401){
-        /* a sessão expirou: volta para o aviso e abre o login */
-        setUser(null);
-        notifyAuthChange();
-        openModal(loginModal);
-      } else {
-        mostrarMsgComentario(msgEl, r.data.error || 'Não foi possível enviar seu comentário agora. Tente novamente em instantes.');
-      }
-    });
-  });
-}
 
 /* ===================== DISCO DO HERO: clique para girar/pausar ===================== */
 (function(){
