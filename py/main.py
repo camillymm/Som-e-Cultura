@@ -91,8 +91,6 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,20}$")
 SENHA_MIN, SENHA_MAX = 6, 128
 APELIDO_MIN, APELIDO_MAX = 2, 24
 TEMAS = {"light", "dark"}
-# Como a pessoa aparece nos comentários: com o @usuário ou com um apelido.
-# (O modo "anon" foi removido: para comentar agora é preciso ter conta.)
 MODOS_COMENTARIO = {"user", "nick"}
 
 
