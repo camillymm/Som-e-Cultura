@@ -24,9 +24,6 @@
 <meta name="twitter:description" content="Gêneros, discos históricos, linha do tempo, descobertas da semana e votação com cartão para compartilhar.">
 <meta name="twitter:image" content="https://som-e-cultura.onrender.com/og-image.png">
 
-<!-- Marca a página como "com JavaScript": a animação de entrada só esconde os elementos se o JS estiver ativo -->
-<script>document.documentElement.classList.add('js');</script>
-
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -72,11 +69,11 @@
 <section class="hero" id="heroSection">
   <div class="wrap hero-inner">
     <div>
-      <span class="badge reveal" style="--d:150ms">SOBRE MÚSICA</span>
-      <h1 class="reveal" style="--d:300ms">Música é história, cultura e identidade.</h1>
-      <p class="lede reveal" style="--d:480ms">Explore gêneros, instrumentos e curiosidades que constroem a trilha sonora do mundo — dos discos que mudaram tudo às vozes que estão surgindo agora.</p>
+      <span class="badge a-badge">SOBRE MÚSICA</span>
+      <h1 class="a-titulo">Música é história, cultura e identidade.</h1>
+      <p class="lede a-texto">Explore gêneros, instrumentos e curiosidades que constroem a trilha sonora do mundo — dos discos que mudaram tudo às vozes que estão surgindo agora.</p>
     </div>
-    <div class="hero-art reveal reveal-zoom" style="--d:250ms" role="button" tabindex="0" aria-pressed="true"
+    <div class="hero-art a-disco" role="button" tabindex="0" aria-pressed="true"
          aria-label="Toca-discos: clique para pausar ou continuar o disco" title="Clique para pausar/continuar">
       <div class="vinyl-platter"></div>
       <div class="vinyl-disc">
@@ -121,7 +118,7 @@
   <!-- ================= SOBRE MÚSICA (página inicial) ================= -->
   <section class="section tab-section tab-open" id="sobre">
     <div class="wrap">
-      <div class="section-head reveal">
+      <div class="section-head">
         <div>
           <span class="eyebrow">SOBRE MÚSICA</span>
           <h2>Gêneros, instrumentos e curiosidades</h2>
@@ -129,10 +126,10 @@
         </div>
       </div>
 
-      <div class="efemeride-band reveal" id="efemerideBand" style="display:none;"></div>
+      <div class="efemeride-band" id="efemerideBand" style="display:none;"></div>
 
       <div class="about-grid">
-        <div class="about-card reveal" style="--d:0ms" data-open="genero-1">
+        <div class="about-card" data-open="genero-1">
           <div>
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#f6f3ec" stroke-width="1.6"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             <h3>Gêneros musicais</h3>
@@ -140,7 +137,7 @@
           </div>
           <span class="tag">EXPLORAR ↓</span>
         </div>
-        <div class="about-card reveal" style="--d:110ms" data-open="inst-1">
+        <div class="about-card" data-open="inst-1">
           <div>
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#f6f3ec" stroke-width="1.6"><path d="M9 19V6l9-3v13"/><circle cx="6" cy="19" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg>
             <h3>Instrumentos</h3>
@@ -148,7 +145,7 @@
           </div>
           <span class="tag">VER INSTRUMENTOS ↓</span>
         </div>
-        <div class="about-card reveal" style="--d:220ms" data-open="cur-1">
+        <div class="about-card" data-open="cur-1">
           <div>
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#f6f3ec" stroke-width="1.6"><path d="M9 18h6M10 22h4M12 2a6 6 0 0 0-4 10.5c.6.6 1 1.3 1 2.5h6c0-1.2.4-1.9 1-2.5A6 6 0 0 0 12 2z"/></svg>
             <h3>Curiosidades</h3>
@@ -156,7 +153,7 @@
           </div>
           <span class="tag">LER MAIS ↓</span>
         </div>
-        <div class="about-card reveal" style="--d:330ms" data-open="gloss-1">
+        <div class="about-card" data-open="gloss-1">
           <div>
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#f6f3ec" stroke-width="1.6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             <h3>Glossário</h3>
@@ -260,17 +257,17 @@
   <!-- ================= LINHA DO TEMPO (1ª aba) + ÁLBUNS IMPORTANTES ================= -->
   <section class="section tab-section" id="timeline">
     <div class="wrap">
-      <div class="section-head reveal">
+      <div class="section-head">
         <div>
           <h2>Décadas que moldaram a música</h2>
           <p class="section-sub">Uma linha do tempo interativa conectando décadas, movimentos sociais e o surgimento de gêneros musicais. Escolha uma década para ver o contexto da época.</p>
         </div>
       </div>
-      <div class="timeline-track reveal" style="--d:100ms" id="timelineTrack"></div>
-      <div class="timeline-detail reveal" style="--d:200ms" id="timelineDetail"></div>
+      <div class="timeline-track" id="timelineTrack"></div>
+      <div class="timeline-detail" id="timelineDetail"></div>
 
       <div class="timeline-albums">
-        <div class="section-head reveal">
+        <div class="section-head">
           <div>
             <h2>Discos que mudaram a história da música</h2>
             <p class="section-sub">Obras inesquecíveis que moldaram gêneros, influenciaram gerações e definiram a história da música.</p>
@@ -284,20 +281,20 @@
   <!-- ================= DESCOBERTA MUSICAL (2ª aba) ================= -->
   <section class="section tab-section" id="descoberta">
     <div class="wrap">
-      <div class="section-head reveal">
+      <div class="section-head">
         <div>
           <span class="eyebrow">DESCOBERTA MUSICAL</span>
           <h2>Mais ouvidas nas redes</h2>
           <p class="section-sub">Os artistas e as músicas da semana, com biografia e prévia de 30 segundos para ouvir sem sair da página.</p>
         </div>
       </div>
-      <div class="spotify-embed reveal" style="--d:100ms" id="spotifyEmbed"></div>
+      <div class="spotify-embed" id="spotifyEmbed"></div>
       <div class="disc-grid">
-        <div class="panel reveal">
+        <div class="panel">
           <div class="panel-head"><div><h3>TOP ARTISTAS DA SEMANA</h3><p class="panel-sub">Recomendações feitas pela página</p></div></div>
           <div id="artistList"></div>
         </div>
-        <div class="panel reveal" style="--d:120ms">
+        <div class="panel">
           <div class="panel-head"><div><h3>TOP MÚSICAS DA SEMANA</h3><p class="panel-sub">Recomendações feitas pela página</p></div></div>
           <div id="songList"></div>
         </div>
@@ -308,7 +305,7 @@
   <!-- ================= VOTAÇÃO (3ª aba) ================= -->
   <section class="section tab-section" id="votacao">
     <div class="wrap">
-      <div class="section-head reveal">
+      <div class="section-head">
         <div>
           <span class="eyebrow">VOTAÇÃO</span>
           <h2>Vote e participe</h2>
@@ -317,12 +314,12 @@
       </div>
 
       <div class="vote-grid">
-        <div class="vote-card reveal" id="voteArtista"></div>
-        <div class="vote-card reveal" style="--d:120ms" id="voteMusica"></div>
+        <div class="vote-card" id="voteArtista"></div>
+        <div class="vote-card" id="voteMusica"></div>
       </div>
 
-      <!-- Meus votos + prévia do cartão (montado pelo script.js) -->
-      <div class="vote-history reveal" style="--d:100ms" id="voteHistory"></div>
+      <!-- Meus votos + prévia do cartão: só aparece depois do primeiro voto (montado pelo script.js) -->
+      <div class="vote-history" id="voteHistory" hidden></div>
     </div>
   </section>
 

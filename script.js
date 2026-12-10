@@ -52,46 +52,6 @@ let votosAtuais = {};
 /* Imagens do Spotify já carregadas (chave "artista:Nome" ou "musica:Título") */
 const imagensPorNome = {};
 
-/* ===================== ANIMAÇÃO DE ENTRADA =====================
-   Elementos com a classe "reveal" (no HTML ou colocada por aqui) começam invisíveis
-   e aparecem aos poucos quando entram na tela. O atraso vem de --d (style="--d:150ms").
-   Depois que o efeito termina, a classe é retirada para não atrapalhar o hover. */
-const reveal = (function(){
-  const reduz = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const obs = (!reduz && 'IntersectionObserver' in window)
-    ? new IntersectionObserver(entradas=>{
-        entradas.forEach(e=>{
-          if(!e.isIntersecting) return;
-          const el = e.target;
-          obs.unobserve(el);
-          el.classList.add('visivel');
-          el.addEventListener('transitionend', function limpar(ev){
-            if(ev.target !== el || ev.propertyName !== 'opacity') return;
-            el.removeEventListener('transitionend', limpar);
-            el.classList.remove('reveal', 'reveal-zoom', 'visivel');
-            el.style.removeProperty('--d');
-          });
-        });
-      }, {threshold:.1, rootMargin:'0px 0px -5% 0px'})
-    : null;
-
-  function registrar(el, atraso){
-    if(!el || el.dataset.reveal) return;
-    el.dataset.reveal = '1';
-    el.classList.add('reveal');
-    if(atraso != null) el.style.setProperty('--d', atraso + 'ms');
-    if(obs) obs.observe(el); else el.classList.add('visivel');
-  }
-  /* vários elementos, um depois do outro */
-  function grupo(lista, passo){
-    [...lista].forEach((el, i)=> registrar(el, Math.min(i, 8) * (passo || 80)));
-  }
-
-  /* elementos que já vêm marcados no HTML */
-  document.querySelectorAll('.reveal').forEach(el=> registrar(el));
-  return {registrar, grupo};
-})();
-
 /* ===================== DADOS DA SEMANA (editáveis) ===================== */
 const TOP_ARTISTAS = [
   {name:"Froid", sub:"Hip-hop", bio:"Renato Alves Menezes Barreto, o Froid, nasceu em Belo Horizonte (MG) em 1993 e começou a carreira em Brasília no grupo Um Barril de Rap, ao lado de Sampa e Yank, ganhando notoriedade nas batalhas de rima da capital. Solo desde 2017, transita entre rap, trap e batidas mais melódicas, com letras que misturam crítica social e reflexão pessoal — traço marcante desde o hit \"Pseudosocial\". Tem certificações de ouro e platina com singles como \"SK8 do Matheus\" e \"Lamentável, pt. III\"."},
@@ -366,7 +326,6 @@ ALBUNS.forEach(al=>{
       <span class="album-listen"><i class="fa-brands fa-spotify"></i> Ouvir no Spotify</span>
     </a>`);
 });
-reveal.grupo(albumGrid.querySelectorAll('.album-card'), 70);
 
 /* Render Glossário */
 const glossAccordion = document.getElementById('glossAccordion');
@@ -824,8 +783,7 @@ if(registerForm){
 }
 
 /* ===================== EXTRAS DA VOTAÇÃO =====================
-   1) confete ao votar   2) barras que crescem   3) histórico dos meus votos
-   4) cartão "Meus votos da semana" (imagem para os stories) com prévia na página */
+   1) confete ao votar   2) barras que crescem   3) cartão "Meus votos da semana" (imagem para os stories) com prévia na página */
 
 /* ----- 1) confete em tons de vinho/bordô ----- */
 const CONFETE_CORES = ['#6b1f2e','#8b2635','#a63446','#c0485a','#d9788a','#f6f3ec'];
@@ -899,36 +857,7 @@ function animarBarrasDaAba(){
   });
 }
 
-/* ----- 3) histórico dos meus votos (salvo neste navegador) ----- */
-const HIST_KEY = 'historico-votos';
-const HIST_MAX = 60;
-function histChave(){
-  return HIST_KEY + ':' + (currentUser ? currentUser.username.toLowerCase() : 'visitante');
-}
-async function histLer(){
-  const lista = await storageGet(histChave());
-  return Array.isArray(lista) ? lista : [];
-}
-async function histRegistrar(tipo, nome, sub){
-  const lista = await histLer();
-  lista.push({tipo, nome, sub: sub || '', data: new Date().toISOString()});
-  await storageSet(histChave(), lista.slice(-HIST_MAX));
-}
-function inicioDaSemana(data){
-  const d = new Date(data);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));   // segunda-feira
-  return d;
-}
-function rotuloSemana(inicio){
-  const hoje = inicioDaSemana(new Date());
-  if(inicio.getTime() === hoje.getTime()) return 'Esta semana';
-  const passada = new Date(hoje); passada.setDate(passada.getDate() - 7);
-  if(inicio.getTime() === passada.getTime()) return 'Semana passada';
-  return 'Semana de ' + inicio.toLocaleDateString('pt-BR', {day:'2-digit', month:'short'});
-}
-
-/* ----- 4) cartão "MEUS VOTOS DA SEMANA" (imagem 1080x1920 para os stories) -----
+/* ----- 3) cartão "MEUS VOTOS DA SEMANA" (imagem 1080x1920 para os stories) -----
    Design "Equalizador": gradiente navy do site, barras de áudio em creme,
    a música e o artista em que a pessoa votou. Se a pessoa votou em apenas uma
    categoria, a outra aparece como "—". Para mexer no visual, edite só gerarCartaoVoto(). */
@@ -1078,7 +1007,7 @@ async function gerarCartaoVoto(){
   return new Promise(resolve => c.toBlob(resolve, 'image/png'));
 }
 
-/* ----- caixa "MEUS VOTOS": prévia do cartão + botões + histórico ----- */
+/* ----- caixa "MEUS VOTOS": prévia do cartão + botões (só aparece depois do primeiro voto) ----- */
 let cartaoUrl = null, cartaoArquivo = null;
 let histVersao = 0;   // descarta desenhos antigos se a função for chamada duas vezes seguidas
 
@@ -1087,58 +1016,26 @@ async function renderHistorico(){
   if(!box) return;
   const minhaVez = ++histVersao;
 
-  let lista = await histLer();
-
-  /* semeia o histórico uma única vez com os votos que já existiam (votos antigos não tinham registro) */
-  const chaveSemente = histChave() + ':semeado';
-  if(!lista.length && Object.keys(votosAtuais).length && !(await storageGet(chaveSemente))){
-    for(const tipo of Object.keys(votosAtuais)){
-      await histRegistrar(tipo, votosAtuais[tipo].name, votosAtuais[tipo].sub);
-    }
-    await storageSet(chaveSemente, true);
-    lista = await histLer();
-  }
-
   const temVoto = Object.keys(votosAtuais).length > 0;
   const blob = temVoto ? await gerarCartaoVoto() : null;
   if(minhaVez !== histVersao) return;   // outra chamada mais nova assumiu
 
   if(cartaoUrl){ URL.revokeObjectURL(cartaoUrl); cartaoUrl = null; }
   cartaoArquivo = null;
-  if(blob){
-    cartaoUrl = URL.createObjectURL(blob);
-    cartaoArquivo = new File([blob], 'meus-votos-som-e-cultura.png', {type:'image/png'});
+
+  /* sem voto ainda: a caixa fica escondida */
+  if(!blob){
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
   }
-  const podeCompartilhar = !!(cartaoArquivo && navigator.canShare && navigator.canShare({files:[cartaoArquivo]}));
 
-  /* histórico semana a semana (fica recolhido) */
-  const grupos = new Map();
-  lista.slice().reverse().forEach(v=>{
-    const ini = inicioDaSemana(v.data);
-    const k = ini.getTime();
-    if(!grupos.has(k)) grupos.set(k, {ini, itens:[]});
-    grupos.get(k).itens.push(v);
-  });
-  const semanas = [...grupos.values()].slice(0, 12).map(g=>`
-    <div class="hist-semana">
-      <span class="hist-rotulo">${rotuloSemana(g.ini)}</span>
-      <ul>${g.itens.map(v=>`
-        <li>
-          <i class="fa-solid ${v.tipo === 'artista' ? ARTIST_ICON : SONG_ICON}" aria-hidden="true"></i>
-          <span class="hist-nome">${escapeHtml(v.nome)}${v.sub ? `<small>${escapeHtml(v.sub)}</small>` : ''}</span>
-          <span class="hist-tipo">${v.tipo === 'artista' ? 'Artista' : 'Música'}</span>
-        </li>`).join('')}
-      </ul>
-    </div>`).join('');
+  cartaoUrl = URL.createObjectURL(blob);
+  cartaoArquivo = new File([blob], 'meus-votos-som-e-cultura.png', {type:'image/png'});
+  const podeCompartilhar = !!(navigator.canShare && navigator.canShare({files:[cartaoArquivo]}));
 
-  const detalhes = lista.length ? `
-    <details class="hist-detalhes">
-      <summary>Histórico dos meus votos (${lista.length})</summary>
-      ${semanas}
-      <button type="button" class="hist-btn ghost" data-hist="limpar">Limpar histórico</button>
-    </details>` : '';
-
-  const previa = (temVoto && cartaoUrl) ? `
+  box.innerHTML = `
+    <div class="hist-head"><h3>MEUS VOTOS</h3><span class="hist-sem">ESTA SEMANA</span></div>
     <div class="cartao-previa">
       <img class="cartao-mini" src="${cartaoUrl}" alt="Prévia do cartão Meus votos da semana">
       <div class="cartao-lado">
@@ -1149,41 +1046,15 @@ async function renderHistorico(){
           ${podeCompartilhar ? '<button type="button" class="hist-btn ghost" data-hist="compartilhar"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Stories</button>' : ''}
         </div>
       </div>
-    </div>` : `
-    <div class="hist-vazio-bloco">
-      <svg class="disco-mini" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" fill="#0b0f1c" stroke="#2a3350" stroke-width="1"/>
-        <circle cx="32" cy="32" r="23" fill="none" stroke="#232c47" stroke-width="1"/>
-        <circle cx="32" cy="32" r="16" fill="none" stroke="#232c47" stroke-width="1"/>
-        <circle cx="32" cy="32" r="9" fill="#f3f1ea"/>
-        <circle cx="32" cy="32" r="2" fill="#0b0f1c"/>
-        <path d="M44 14 A24 24 0 0 1 52 28" fill="none" stroke="#3a4568" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-      <p class="hist-vazio-titulo">Nenhum voto ainda</p>
-      <p class="hist-vazio">Escolha acima e eles aparecem aqui.</p>
     </div>`;
-
-  box.innerHTML = `
-    <div class="hist-head"><h3>MEUS VOTOS</h3><span class="hist-sem">ESTA SEMANA</span></div>
-    ${previa}
-    ${detalhes}`;
+  box.hidden = false;
 }
 const voteHistoryEl = document.getElementById('voteHistory');
 if(voteHistoryEl){
   voteHistoryEl.addEventListener('click', e=>{
-    const btn = e.target.closest('[data-hist]');
-    if(!btn) return;
-    if(btn.dataset.hist === 'compartilhar'){
-      if(!cartaoArquivo) return;
-      navigator.share({files:[cartaoArquivo], title:'Meus votos da semana — Som & Cultura', text:'Vote você também!'}).catch(()=>{});
-    } else if(btn.dataset.hist === 'limpar'){
-      if(!confirm('Apagar o histórico de votos salvo neste navegador?')) return;
-      try{
-        localStorage.removeItem(histChave());
-        localStorage.removeItem(histChave() + ':semeado');
-      }catch(err){}
-      renderHistorico();
-    }
+    const btn = e.target.closest('[data-hist="compartilhar"]');
+    if(!btn || !cartaoArquivo) return;
+    navigator.share({files:[cartaoArquivo], title:'Meus votos da semana — Som & Cultura', text:'Vote você também!'}).catch(()=>{});
   });
 }
 
@@ -1405,7 +1276,6 @@ async function renderVoteCard(containerId, cfg, votedKey){
       await storageSet(votedKey, voted);
       if(currentUser) currentUser.votos[cfg.tipo] = opt.name;
       votosAtuais[cfg.tipo] = {name: opt.name, sub: opt.sub};
-      await histRegistrar(cfg.tipo, opt.name, opt.sub);
       /* comemoração: confete bordô, depois o resultado aparece com as barras crescendo */
       submitBtn.classList.add('votou');
       dispararConfete(submitBtn);

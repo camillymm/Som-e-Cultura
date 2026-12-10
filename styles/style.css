@@ -44,24 +44,17 @@
     clip:rect(0,0,0,0);white-space:nowrap;border:0;
   }
 
-  /* ---------- ANIMAÇÃO DE ENTRADA ----------
-     Os elementos com a classe .reveal começam invisíveis e aparecem aos poucos
-     (o script.js liga o efeito quando eles entram na tela). O atraso de cada um
-     vem da variável --d (ex.: style="--d:150ms"). Só esconde se o JS estiver ativo. */
-  .js .reveal{
-    opacity:0;
-    transform:translateY(26px);
-    transition:opacity .8s ease var(--d,0ms), transform .8s cubic-bezier(.2,.7,.2,1) var(--d,0ms);
-  }
-  .js .reveal.reveal-zoom{transform:scale(.92);}
-  .js .reveal.visivel{opacity:1;transform:none;}
-  /* o cabeçalho desce suavemente ao abrir o site */
-  .js .site-header{animation:cabecalho-entra .7s cubic-bezier(.2,.7,.2,1) both;}
-  @keyframes cabecalho-entra{from{opacity:0;transform:translateY(-14px);}to{opacity:1;transform:none;}}
+  /* ---------- ANIMAÇÃO DE ENTRADA (só no topo da página inicial) ----------
+     O selo, o título, o texto e o toca-discos entram devagar, um depois do outro.
+     O resto do site aparece normal, sem animação. */
+  @keyframes entra{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+  @keyframes entra-disco{from{opacity:0;transform:scale(.96);}to{opacity:1;transform:none;}}
+  .a-badge{animation:entra 1s ease-out .1s both;}
+  .a-titulo{animation:entra 1.3s ease-out .35s both;}
+  .a-texto{animation:entra 1.2s ease-out .7s both;}
+  .a-disco{animation:entra-disco 1.5s ease-out .3s both;}
   @media (prefers-reduced-motion:reduce){
-    .js .reveal,
-    .js .reveal.reveal-zoom{opacity:1;transform:none;transition:none;}
-    .js .site-header{animation:none;}
+    .a-badge,.a-titulo,.a-texto,.a-disco{animation:none;}
   }
 
   /* ---------- HEADER ---------- */
@@ -202,12 +195,12 @@
   .vinyl-arm{position:absolute;inset:0;width:100%;height:100%;}
   .vinyl-arm-move{
     transform-box:view-box;transform-origin:440px 75px;
-    animation:vinyl-arm-in 3.2s cubic-bezier(.3,.7,.2,1) forwards;
+    animation:vinyl-arm-in 3.2s cubic-bezier(.3,.7,.2,1) 1.1s both;
   }
   @keyframes vinyl-spin{to{transform:rotate(360deg);}}
   @keyframes vinyl-arm-in{from{transform:rotate(-30deg);}to{transform:rotate(0deg);}}
   @media (prefers-reduced-motion:reduce){
-    .vinyl-disc,.vinyl-arm-move,.disco-mini{animation:none;}
+    .vinyl-disc,.vinyl-arm-move{animation:none;}
   }
   /* clique no toca-discos: pausa/continua o giro */
   .hero-art{cursor:pointer;-webkit-tap-highlight-color:transparent;}
@@ -469,6 +462,7 @@
 
   /* ---------- MEUS VOTOS + PRÉVIA DO CARTÃO ---------- */
   .vote-history{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-m);padding:26px;}
+  .vote-history[hidden]{display:none;}
   .vote-history h3{font-size:13px;font-weight:600;letter-spacing:.03em;color:var(--gray-700);}
   .hist-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
   .hist-sem{font-size:11px;letter-spacing:.08em;font-weight:600;color:var(--gray-500);}
@@ -491,28 +485,7 @@
   }
   .hist-btn.ghost{background:transparent;color:var(--navy-950);}
 
-  .hist-vazio-bloco{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px 0 8px;text-align:center;}
-  .disco-mini{width:64px;height:64px;margin-bottom:8px;animation:vinyl-spin 8s linear infinite;}
-  .hist-vazio-titulo{font-family:'Fraunces',serif;font-size:18px;color:var(--navy-950);}
-  .hist-vazio{font-size:13px;color:var(--gray-500);}
 
-  .hist-detalhes{margin-top:22px;border-top:1px solid var(--line);padding-top:4px;}
-  .hist-detalhes summary{
-    cursor:pointer;list-style:none;font-size:13px;font-weight:600;color:var(--gray-700);padding:12px 0;
-  }
-  .hist-detalhes summary::-webkit-details-marker{display:none;}
-  .hist-detalhes summary::after{content:'+';float:right;font-size:16px;line-height:1;}
-  .hist-detalhes[open] summary::after{content:'\2013';}
-  .hist-detalhes .hist-btn{margin-top:14px;}
-  .hist-semana{margin-top:10px;}
-  .hist-rotulo{display:block;font-size:11px;letter-spacing:.06em;font-weight:600;color:var(--gray-500);text-transform:uppercase;margin-bottom:4px;}
-  .hist-semana ul{list-style:none;margin:0;padding:0;}
-  .hist-semana li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;}
-  .hist-semana li:last-child{border-bottom:none;}
-  .hist-semana li i{width:18px;text-align:center;color:var(--gray-500);font-size:13px;}
-  .hist-nome{flex:1;min-width:0;color:var(--navy-950);}
-  .hist-nome small{color:var(--gray-500);font-size:11.5px;margin-left:4px;}
-  .hist-tipo{font-size:11px;color:var(--gray-500);letter-spacing:.04em;}
 
   /* ---------- FOOTER ---------- */
   .site-footer{background:var(--navy-950);color:var(--cream);padding:48px 0 30px;margin-top:0;}
