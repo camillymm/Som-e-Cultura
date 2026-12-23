@@ -446,6 +446,12 @@ function closeAboutPanes(){
   });
   aboutCards.forEach(c=>c.classList.remove('active'));
 }
+/* cards também funcionam com Enter e Espaço */
+aboutCards.forEach(card=>{
+  card.addEventListener('keydown', e=>{
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); card.click(); }
+  });
+});
 function switchAboutTab(name){
   document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active', p.id==='pane-'+name));
 }
@@ -1116,6 +1122,8 @@ async function renderVoteCard(containerId, cfg, votedKey){
   const container = document.getElementById(containerId);
   let counts = await fetchVoteCounts(cfg);
   await authReady;
+  const dadosRodada = await apiGet('/rodada');
+  const rodadaAtual = dadosRodada ? dadosRodada.rodada : null;
   let voted;
   if(currentUser){
     /* logado: o voto vem da conta (vale em qualquer aparelho) */
@@ -1123,7 +1131,12 @@ async function renderVoteCard(containerId, cfg, votedKey){
     const opcao = nomeVotado && cfg.options.find(o=>o.name===nomeVotado);
     voted = opcao ? opcao.id : null;
   } else {
-    voted = await storageGet(votedKey);
+    const salvo = await storageGet(votedKey);
+    /* votos antigos eram só o texto: contam como rodada 1 */
+    const rodadaSalva = salvo && typeof salvo === 'object' ? salvo.rodada : 1;
+    voted = salvo && typeof salvo === 'object' ? salvo.opcao : salvo;
+    /* a votação foi zerada: libera para votar de novo */
+    if(voted && rodadaAtual && rodadaSalva !== rodadaAtual) voted = null;
     /* voto guardado de uma opção que saiu da votação: a pessoa pode votar de novo */
     if(voted && !cfg.options.some(o=>o.id === voted)) voted = null;
   }
@@ -1269,11 +1282,11 @@ async function renderVoteCard(containerId, cfg, votedKey){
         return;
       }
     }
-    const result = await apiPost('/votos', {tipo: cfg.tipo, item_nome: opt.name});
-    if(result && result.success){
+    const result = await authRequest('POST', '/votos', {tipo: cfg.tipo, item_nome: opt.name});
+    if(result.ok){
       counts[pending] = (counts[pending] || 0) + 1;
       voted = pending;
-      await storageSet(votedKey, voted);
+      await storageSet(votedKey, {opcao: voted, rodada: rodadaAtual || 1});
       if(currentUser) currentUser.votos[cfg.tipo] = opt.name;
       votosAtuais[cfg.tipo] = {name: opt.name, sub: opt.sub};
       /* comemoração: confete bordô, depois o resultado aparece com as barras crescendo */
@@ -1286,7 +1299,7 @@ async function renderVoteCard(containerId, cfg, votedKey){
       if(currentUser) authRequest('DELETE', '/me/votos/' + cfg.tipo);   // desfaz a reserva
       submitBtn.disabled = false;
       submitBtn.textContent = textoBotao;
-      alert('Não foi possível registrar seu voto agora. O servidor pode estar iniciando — aguarde alguns segundos e tente novamente.');
+      alert(result.data.error || 'Não foi possível registrar seu voto agora. O servidor pode estar iniciando — aguarde alguns segundos e tente novamente.');
     }
   });
 }

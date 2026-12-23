@@ -82,6 +82,18 @@ ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
 # Categorias de voto (batem com VOTE_CONFIGS no script.js)
 TIPOS_VOTO = {"artista", "musica"}
 
+# Só estes nomes podem receber voto. Ao mudar os indicados em VOTE_CONFIGS
+# (script.js), mude aqui também.
+OPCOES_VALIDAS = {
+    "artista": {"Froid", "Tyler, The Creator", "Fleetwood Mac", "Milton Nascimento", "Rita Lee"},
+    "musica": {"Pq homem n chora?", "MASSA", "Rhiannon", "Para Lennon e McCartney", "Lança Perfume"},
+}
+
+# Limite de votos por IP (folgado para redes compartilhadas, como a da faculdade)
+MAX_VOTOS_IP = 20
+JANELA_VOTOS_SEG = 3600
+_votos_ip = {}
+
 # Regras da conta
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,20}$")
 SENHA_MIN, SENHA_MAX = 6, 128
@@ -176,6 +188,10 @@ def init_db():
     # Observação: as tabelas "comentarios" e "favoritos" de versões antigas do
     # site NÃO são mais criadas nem usadas. Se existirem no seu banco, ficam
     # guardadas lá, intactas.
+
+    # Número da rodada de votação (aumenta a cada reset)
+    cursor.execute('CREATE TABLE IF NOT EXISTS rodada (id INTEGER PRIMARY KEY, numero INTEGER NOT NULL)')
+    cursor.execute('INSERT INTO rodada (id, numero) VALUES (1, 1) ON CONFLICT (id) DO NOTHING')
 
     conn.commit()
     conn.close()
@@ -391,7 +407,7 @@ def registrar_voto_da_conta():
     data = request.get_json(silent=True) or {}
     tipo = data.get('tipo')
     item_nome = str(data.get('item_nome', '')).strip()
-    if tipo not in TIPOS_VOTO or not item_nome or len(item_nome) > 100:
+    if tipo not in TIPOS_VOTO or item_nome not in OPCOES_VALIDAS[tipo]:
         return jsonify({"error": "Voto inválido."}), 400
 
     conn = get_conn()
@@ -431,6 +447,16 @@ def desfazer_voto_da_conta(tipo):
 
 
 # --- Rotas de Votação ---
+@app.route('/api/rodada', methods=['GET'])
+def get_rodada():
+    conn = get_conn()
+    cursor = conn.cursor()
+    cursor.execute("SELECT numero FROM rodada WHERE id = 1")
+    numero = cursor.fetchone()[0]
+    conn.close()
+    return jsonify({"rodada": numero})
+
+
 @app.route('/api/votos', methods=['GET'])
 def get_votos():
     conn = get_conn()
@@ -449,9 +475,18 @@ def registrar_voto():
     item_nome = data.get('item_nome')
 
     # Só aceita as categorias do site e nomes de texto simples (evita criar itens falsos)
-    if tipo not in TIPOS_VOTO or not isinstance(item_nome, str) or not item_nome.strip() or len(item_nome) > 100:
+    if tipo not in TIPOS_VOTO or not isinstance(item_nome, str) or item_nome.strip() not in OPCOES_VALIDAS[tipo]:
         return jsonify({"error": "Dados inválidos"}), 400
     item_nome = item_nome.strip()
+
+    ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or ""
+    agora = time.time()
+    recentes = [t for t in _votos_ip.get(ip, []) if agora - t < JANELA_VOTOS_SEG]
+    if len(recentes) >= MAX_VOTOS_IP:
+        return jsonify({"error": "Muitos votos deste endereço. Tente novamente mais tarde."}), 429
+    if len(_votos_ip) > 5000:
+        _votos_ip.clear()
+    _votos_ip[ip] = recentes + [agora]
 
     conn = get_conn()
     cursor = conn.cursor()
@@ -483,6 +518,7 @@ def resetar_votos():
     cursor = conn.cursor()
     cursor.execute("DELETE FROM votos")
     cursor.execute("DELETE FROM votos_usuario")
+    cursor.execute("UPDATE rodada SET numero = numero + 1 WHERE id = 1")
     conn.commit()
     conn.close()
     return jsonify({"success": True})
